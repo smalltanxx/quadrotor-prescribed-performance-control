@@ -1,8 +1,8 @@
 # 四旋翼无人机预设性能轨迹跟踪控制
 
-基于障碍 Lyapunov 函数与自适应补偿的四旋翼无人机预设性能轨迹跟踪控制。项目包含课程报告 LaTeX 源码、MATLAB 数值仿真、PX4/Gazebo/ROS 2 软件在环（SITL）控制节点以及四次飞行的原始日志。
+基于障碍 Lyapunov 函数与自适应补偿的四旋翼无人机预设性能轨迹跟踪控制。项目包含报告 LaTeX 源码、MATLAB 数值仿真、PX4/Gazebo/ROS 2 软件在环（SITL）控制节点以及四次飞行的原始日志。
 
-完整报告见 [report.pdf](report.pdf)（33 页）。报告正文不再设置 MATLAB 和 PX4 SITL 代码附录，完整实现说明移至本文档与 `docs/reproduction.md`。
+完整技术报告见 [report.pdf](report.pdf)（33 页）。报告正文不再设置 MATLAB 和 PX4 SITL 代码附录，完整实现说明移至本文档与 `docs/reproduction.md`。
 
 ## 方法概要
 
@@ -30,6 +30,7 @@
 │   ├── set_px4_params.py    # PX4 参数设置
 │   └── gcs_heartbeat.py     # 地面站心跳
 ├── docs/reproduction.md      # MATLAB/PX4 SITL 复现、参数与四次飞行命令
+├── LICENSE                  # MIT License
 ├── tools/inkscape-wrapper.py
 ├── report.pdf               # 去除个人信息后重新编译的报告
 └── README.md
@@ -102,4 +103,8 @@ ros2 run quad_ppc ppc_quad_node --ros-args -p controller:=ppc -p run_id:=ppc_gai
 
 ## 说明
 
-上传版本已移除封面姓名、学号、专业及班级，删除 ROS 包维护者字段中的个人信息，并将报告源文件中的本地用户主目录路径改为通用路径。仓库不包含课程讲义、参考论文和模板等第三方资料。
+公开版本删除了封面中的姓名、学号、专业及班级，并删去学校名称、课程名称和页眉中的课程信息；ROS 包维护者字段中的个人信息已替换，报告源文件中的本地用户主目录路径已改为通用路径。仓库不包含第三方讲义、参考论文和模板等资料。
+
+## 许可证
+
+本仓库的 MATLAB 代码、ROS 2 节点、LaTeX 源码、图表、数据与文档均采用 [MIT License](LICENSE) 授权。ROS 2 包 `package.xml` 与 `setup.py` 中的许可证字段与此保持一致。文中引用的第三方文献版权归原作者所有。

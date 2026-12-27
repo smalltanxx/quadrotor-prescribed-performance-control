@@ -6,7 +6,7 @@
 
 \begin{itemize}[leftmargin=2.0em,itemsep=0.18em,topsep=0.2em]
   \item 操作系统：Ubuntu 22.04 LTS；
-  \item 飞控：PX4 1.18（源码位于 \texttt{\textasciitilde/PX4-1.18}）；
+  \item 飞控：PX4 1.18（源码位于独立的 PX4 工作目录）；
   \item 仿真器：Gazebo Harmonic 8.15，使用 PX4 自带的 x500 模型和 \texttt{default} 世界；
   \item 中间件：ROS 2 Humble；\texttt{px4\_msgs} 提供 PX4 消息；\texttt{MicroXRCE\allowbreak Agent} 以 UDP 8888 端口运行，PX4 侧由 \texttt{uxrce\_dds\_client} 连接；
   \item 控制节点：本文编写的 ROS 2 Python 包 \texttt{quad\_ppc}，节点 \texttt{ppc\_quad\allowbreak\_node}，运行频率 100\,Hz；

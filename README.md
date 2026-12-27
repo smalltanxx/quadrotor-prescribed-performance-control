@@ -2,7 +2,7 @@
 
 基于障碍 Lyapunov 函数与自适应补偿的四旋翼无人机预设性能轨迹跟踪控制。项目包含课程报告 LaTeX 源码、MATLAB 数值仿真、PX4/Gazebo/ROS 2 软件在环（SITL）控制节点以及四次飞行的原始日志。
 
-完整报告见 [report.pdf](report.pdf)（37 页）。
+完整报告见 [report.pdf](report.pdf)（33 页）。报告正文不再设置 MATLAB 和 PX4 SITL 代码附录，完整实现说明移至本文档与 `docs/reproduction.md`。
 
 ## 方法概要
 
@@ -21,7 +21,7 @@
 ```text
 .
 ├── main.tex                 # 报告主文件（摘要、目录、版式）
-├── sections/                # 前言、建模、控制器、稳定性、仿真、SITL、结论、附录
+├── sections/                # 前言、建模、控制器、稳定性、仿真、SITL、结论
 ├── figures/                 # MATLAB 导出的 SVG 图
 ├── simulation/              # MATLAB 脚本、公共仿真函数和计算结果
 ├── sitl/
@@ -29,6 +29,7 @@
 │   ├── data/                # 四次 SITL 飞行的 CSV/JSON 原始日志
 │   ├── set_px4_params.py    # PX4 参数设置
 │   └── gcs_heartbeat.py     # 地面站心跳
+├── docs/reproduction.md      # MATLAB/PX4 SITL 复现、参数与四次飞行命令
 ├── tools/inkscape-wrapper.py
 ├── report.pdf               # 去除个人信息后重新编译的报告
 └── README.md
@@ -67,7 +68,7 @@ matlab -batch "sim_sitl_plots"
 
 ## 复现 PX4 SITL
 
-详见报告第 6 节和附录 B。简要流程：
+详见报告第 6 节、`docs/reproduction.md` 和 `sitl/` 下的节点与日志。简要流程：
 
 ```bash
 # 1. 启动 PX4 与 Gazebo
@@ -88,7 +89,7 @@ source install/setup.bash
 ros2 run quad_ppc ppc_quad_node --ros-args -p controller:=ppc -p run_id:=ppc_gain_ramp
 ```
 
-`quad_ppc` 包需要复制或软链到 ROS 2 工作区的 `src/` 下再编译。具体参数、话题和四次运行命令见报告附录 B。
+`quad_ppc` 包需要复制或软链到 ROS 2 工作区的 `src/` 下再编译。具体参数、话题和四次运行命令见 `docs/reproduction.md`。
 
 ## 验证口径与边界
 
@@ -97,7 +98,7 @@ ros2 run quad_ppc ppc_quad_node --ros-args -p controller:=ppc -p run_id:=ppc_gai
 - **SITL 数据**：共四次运行，无故障组统一统计 0–20 s，推力缩放组统一统计 0–30 s；均为单次运行，没有蒙特卡洛统计。
 - **SITL 初始条件**：RUN 阶段从零初始误差起飞；非零初始误差仅在 MATLAB 中验证。
 - **无故障对比**：标称工况下 PID 基线在最大归一化误差、最大位置误差和最大轴 RMSE 上优于所提方法；所提方法的优势体现在推力缩放工况下的包络保持。
-- 归档的 `ppc_gain_ramp.json` 中 `u_saturation_ticks` 是早期版本的阈值计数；节点代码已修正为分别检查非对称 \(z\) 轴上下限，该字段不影响控制结果，报告附录中已说明。
+- 归档的 `ppc_gain_ramp.json` 中 `u_saturation_ticks` 是早期版本的阈值计数；节点代码已修正为分别检查非对称 \(z\) 轴上下限，该字段不影响控制结果，`docs/reproduction.md` 中已说明。
 
 ## 说明
 

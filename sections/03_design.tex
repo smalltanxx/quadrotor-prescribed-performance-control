@@ -1,0 +1,261 @@
+\section{控制器设计}
+
+\subsection{位置外环：障碍 Lyapunov 预设性能控制}
+\label{sec:outer}
+
+外环由式 \eqref{eq:Vpdot2} 直接得到。对每个轴，取
+\begin{equation}
+  v_{r,i}=\dot p_{d,i}+\xi_i\dot\rho_i,\qquad
+  v_{d,i}=v_{r,i}-k_p\frac{\xi_i}{1-\xi_i^2},\qquad
+  e_{v,i}=v_i-v_{d,i}.
+  \label{eq:outer_law}
+\end{equation}
+其中 $\xi_i=e_i/\rho_i$。由式 \eqref{eq:xidot}--\eqref{eq:Vpdot2}，外环的障碍 Lyapunov 导数为
+\begin{equation}
+  \dot V_{p,i}
+  =-\frac{k_p\xi_i^2}{\rho_i(1-\xi_i^2)^2}
+   +\frac{\xi_i e_{v,i}}{\rho_i(1-\xi_i^2)}.
+  \label{eq:Vpdot_design}
+\end{equation}
+式 \eqref{eq:Vpdot_design} 说明：只要速度内环使 $e_{v,i}$ 收敛或足够小，外环就会把 $\xi_i$ 驱动到零，且 $V_{p,i}$ 的障碍项保证 $|\xi_i|$ 不会到达 1。对 $v_{d,i}$ 求导，得到内环所需的解析前馈：
+\begin{equation}
+  \begin{aligned}
+    \dot v_{d,i}
+    &=\ddot p_{d,i}+\dot\xi_i\dot\rho_i+\xi_i\ddot\rho_i
+      -k_p\frac{1+\xi_i^2}{(1-\xi_i^2)^2}\dot\xi_i,\\
+    \dot\xi_i&=\frac{v_i-v_{r,i}}{\rho_i}.
+  \end{aligned}
+  \label{eq:vddot}
+\end{equation}
+式 \eqref{eq:vddot} 只用到参考轨迹、性能函数和实测位置/速度，不依赖未知增益或扰动。第 5 节的 MATLAB 仿真和第 6 节的 PX4 节点均使用式 \eqref{eq:vddot} 计算前馈；为避免测量噪声放大，工程节点还可对 $\dot v_{d,i}$ 做一阶低通滤波，但理论分析中使用未滤波的解析值。外环的 $k_p$ 决定障碍项强度：$k_p$ 越大，误差接近包络时虚拟速度的修正越强，但所需控制量也越大。第 5 节的初始误差较大时出现短时加速度限幅，正是这一权衡的体现。
+
+\subsection{速度内环：自适应扰动补偿控制}
+\label{sec:main}
+
+现在考虑主方法。记有效扰动
+\begin{equation}
+  F_i=d_i+(g_i-1)\dot v_{d,i}.
+  \label{eq:F}
+\end{equation}
+取净加速度指令
+\begin{equation}
+  u_i=\dot v_{d,i}+u_{0,i}.
+  \label{eq:main_u}
+\end{equation}
+代入式 \eqref{eq:reduced} 得内环误差系统
+\begin{equation}
+  \dot e_{v,i}=g_i u_{0,i}+F_i.
+  \label{eq:evdyn}
+\end{equation}
+在 $g_i(t)$ 未知时变、$F_i$ 未知有界的情形下，取
+\begin{equation}
+  \boxed{\;
+  u_{0,i}=-k_v e_{v,i}-\sgn(e_{v,i})\hat b_i,\qquad
+  \dot{\hat b}_i=\gamma_i\abs{e_{v,i}},\qquad
+  \hat b_i(0)\ge0,\quad \gamma_i>0.
+  \;}
+  \label{eq:main_law}
+\end{equation}
+控制器不使用 $g_i$、$C_i$ 或 $\underline g_i$。由式 \eqref{eq:F} 和 \eqref{eq:main_law}，有
+\begin{equation}
+  \dot e_{v,i}=g_i\bigl(-k_v e_{v,i}-\sgn(e_{v,i})\hat b_i\bigr)+F_i.
+  \label{eq:main_ev}
+\end{equation}
+考虑候选 Lyapunov 函数
+\begin{equation}
+  V_v=\frac12\sum_i e_{v,i}^2
+      +\sum_i\frac{1}{2\gamma_i\underline g_i}
+      \left(C_i-\underline g_i\hat b_i\right)^2.
+  \label{eq:main_V}
+\end{equation}
+并对时间求导：
+\begin{equation}
+  \begin{aligned}
+    \dot V_v
+    &=\sum_i e_{v,i}\bigl[-k_vg_i e_{v,i}
+      -g_i\sgn(e_{v,i})\hat b_i+F_i\bigr]
+      -\sum_i\left(C_i-\underline g_i\hat b_i\right)\abs{e_{v,i}}\\
+    &\le-\sum_i k_vg_i e_{v,i}^2
+      -\sum_i(g_i-\underline g_i)\hat b_i\abs{e_{v,i}}
+      -\sum_i(C_i\abs{e_{v,i}}-e_{v,i}F_i)\\
+    &\le-\sum_i k_v\underline g_i e_{v,i}^2\le0.
+  \end{aligned}
+  \label{eq:main_dv_inner}
+\end{equation}
+其中使用了 $e_{v,i}F_i\le C_i|e_{v,i}|$、$g_i\ge\underline g_i$ 和 $\hat b_i\ge0$。式 \eqref{eq:main_dv_inner} 表明，交叉项由自适应律抵消，剩余项由增益下界收束。需要强调，式 \eqref{eq:main_V} 中的 $C_i$ 和 $\underline g_i$ 只出现在证明中，并不进入控制律；$\hat b_i$ 的平衡含义是 $C_i/\underline g_i$ 的保守补偿幅值，而不是物理推力效率。
+
+该设计对应两种不同的扰动结构。若 $F_i$ 具有 $w_i^{\mathrm T}\psi_i+\varepsilon_i^*$ 的回归结构，可以像参数吸收路线那样同时估计回归系数与逼近误差；本文只对综合扰动上界做标量估计，故只需要一个 $\hat b_i$。这样做降低了对扰动结构的先验要求，代价是忽略了回归信息，自适应量通常更保守。它也为第 6 节中的投影和连续化留有直观解释：当 $\hat b_i$ 因未建模残差而增大时，实际补偿的是“等效不确定性”，而非某个可辨识的物理参数。
+
+\subsection{鲁棒与常值增益补偿策略}
+\label{sec:robust}
+
+这两类策略用于说明不同假设下控制器结构和结论的变化，不参与第 6 节的主控制器。
+
+\paragraph{鲁棒阻尼补偿。}
+先考虑只利用扰动有界性的基线。取
+\begin{equation}
+  u_{0,i}=-k_v e_{v,i}-\sigma_v e_{v,i},
+  \qquad k_v>0,\quad \sigma_v>0.
+  \label{eq:robust}
+\end{equation}
+由式 \eqref{eq:evdyn} 和 $|F_i|\le C_i$，取 $V_v=\frac12\sum_i e_{v,i}^2$。利用 Young 不等式
+\begin{equation}
+  \abs{e_{v,i}}C_i\le \sigma_v g_i e_{v,i}^2+\frac{C_i^2}{4\sigma_v g_i},
+  \label{eq:young_robust}
+\end{equation}
+并利用 $g_i\ge\underline g_i$，有
+\begin{equation}
+  \dot V_v
+  \le-\sum_i k_v g_i e_{v,i}^2
+      +\sum_i\frac{C_i^2}{4\sigma_v g_i}
+  \le-\sum_i k_v\underline g_i e_{v,i}^2
+      +\sum_i\frac{C_i^2}{4\sigma_v\underline g_i}.
+  \label{eq:robust_dv}
+\end{equation}
+因此内环误差最终进入半径
+\begin{equation}
+  r_v=\max_i\frac{C_i}{2\sqrt{k_v\sigma_v}\underline g_i}
+  \label{eq:robust_radius}
+\end{equation}
+的邻域，结论为一致最终有界。控制律不需要 $C_i$ 或 $\underline g_i$，但残差随 $C_i$ 增大，且线性阻尼无法在所有时刻精确抵消扰动。若已知 $\bar C_i\ge C_i$ 并取 $\beta_i\ge\bar C_i/\underline g_i$，把式 \eqref{eq:robust} 的线性阻尼换成符号项 $-\beta_i\sgn(e_{v,i})$，则
+\begin{equation}
+  \dot V_v\le-\sum_i k_v\underline g_i e_{v,i}^2,
+  \label{eq:robust_sign}
+\end{equation}
+内环渐近收敛。这一“固定上界 + 符号补偿”的版本是主方法的前身；主方法的不同之处在于 $\beta_i$ 不需要事先知道，而由自适应律在线估计。
+
+\paragraph{常值增益参数吸收。}
+若 $g_i$ 为未知常值，且有效扰动具有已知回归结构
+\begin{equation}
+  F_i=g_i\left(A_i^{\mathrm T}\psi_i+b_i\right),
+  \label{eq:param_struct}
+\end{equation}
+其中 $\psi_i$ 是已知基函数向量，$A_i,b_i$ 是未知常值，则可采用参数吸收自适应律
+\begin{equation}
+  u_{0,i}=-k_v e_{v,i}-\hat A_i^{\mathrm T}\psi_i-\hat b_i,
+  \qquad
+  \dot{\hat A}_i=e_{v,i}\psi_i,\quad
+  \dot{\hat b}_i=e_{v,i}.
+  \label{eq:param_law}
+\end{equation}
+取
+\begin{equation}
+  V_v=\frac12\sum_i e_{v,i}^2
+      +\sum_i\frac{g_i}{2}\left(\norm{A_i-\hat A_i}^2+(b_i-\hat b_i)^2\right).
+  \label{eq:param_V}
+\end{equation}
+代入式 \eqref{eq:evdyn} 和 \eqref{eq:param_law}，交叉项相消，得
+\begin{equation}
+  \dot V_v=-\sum_i k_v g_i e_{v,i}^2\le0.
+  \label{eq:param_dv}
+\end{equation}
+该路线不需要知道 $g_i$，因为 $A_i=w_i/g_i$、$b_i=\varepsilon_i^*/g_i$ 已把增益吸收到参数中，只需 $g_i$ 为正。它与加权估计路线在代数上等价：令 $\hat A_i=\hat w_i$、$\hat b_i=\hat\varepsilon_i$，则
+\begin{equation}
+  \frac{1}{2g_i}\norm{w_i-g_i\hat w_i}^2
+  =\frac{g_i}{2}\norm{\frac{w_i}{g_i}-\hat w_i}^2.
+  \label{eq:param_equiv}
+\end{equation}
+因此两条路线得到相同的 $\dot V_v$。式 \eqref{eq:param_struct} 是比“扰动有界”更强的结构假设：在本文的平动模型中，$F_i=d_i+(g_i-1)\dot v_{d,i}$；只有当 $g_i$ 为常值、$d_i$ 可由已知基函数线性参数化时，才能吸收为式 \eqref{eq:param_struct}。若 $g_i$ 时变，式 \eqref{eq:param_V} 中的 $g_i$ 不能移到导数外，证明中会出现 $\dot g_i$ 项，参数吸收路线不再成立。这正是主方法采用界自适应而非直接估计增益的原因。第 5.4 节的标量对比将数值展示：常值 $g$ 下参数吸收收敛，而时变 $g$ 下会留下明显残差。
+
+\subsection{有限时间控制扩展}
+\label{sec:finite}
+
+若控制增益有已知正下界 $\underline g_i$，且扰动上界 $C_i$ 已知，可以引入分数幂项
+\begin{equation}
+  \sig^\alpha(x)=\abs{x}^\alpha\sgn(x),\qquad 0<\alpha<1,
+  \label{eq:sig}
+\end{equation}
+并取
+\begin{equation}
+  u_{0,i}=-k_v e_{v,i}-c_v\sig^\alpha(e_{v,i})
+          -\beta_i\sgn(e_{v,i}),\qquad
+  c_v>0,\quad \beta_i\ge\frac{C_i}{\underline g_i}.
+  \label{eq:ft_law}
+\end{equation}
+对 $V_v=\frac12\sum_i e_{v,i}^2$，有
+\begin{equation}
+  \begin{aligned}
+    \dot V_v
+    &\le-\sum_i k_v g_i e_{v,i}^2
+        -\sum_i c_v g_i\abs{e_{v,i}}^{1+\alpha}
+        -\sum_i(g_i\beta_i-C_i)\abs{e_{v,i}}\\
+    &\le-\sum_i k_v\underline g_i e_{v,i}^2
+        -\sum_i c_v\underline g_i\abs{e_{v,i}}^{1+\alpha}.
+  \end{aligned}
+  \label{eq:ft_dv}
+\end{equation}
+记 $\underline g:=\min_i\underline g_i$，$p=(1+\alpha)/2\in(1/2,1)$。由于
+\begin{equation}
+  \sum_i\abs{e_{v,i}}^{1+\alpha}
+  =\sum_i\left(e_{v,i}^2\right)^p
+  \ge\left(\sum_i e_{v,i}^2\right)^p
+  =(2V_v)^p,
+  \label{eq:ft_sum}
+\end{equation}
+式 \eqref{eq:ft_dv} 可直接化为全局形式 $\dot V_v\le-c V_v^p$，从而由有限时间比较引理得到内环误差的有限时间收敛。这里“全局”是相对于内环误差方程 \eqref{eq:evdyn} 而言的，并不表示整个位置—速度级联系统已经获得有限时间收敛；外环的障碍 Lyapunov 函数和位置误差没有在这一命题中得到有限时间界。第 5.5 节将用标量系统展示已知扰动上界与未知扰动上界两种情形，验证的是速度内环层面的结论。
+
+若 $C_i$ 未知，不能用已知 $\beta_i$ 精确抵消扰动。此时可以采用线性阻尼加分数幂的路线
+\begin{equation}
+  u_{0,i}=-k_v e_{v,i}-c_v\sig^\alpha(e_{v,i})-\sigma_v e_{v,i},
+  \label{eq:ft_linear}
+\end{equation}
+得到
+\begin{equation}
+  \dot V_v\le-cV_v^p+\Delta,\qquad \Delta>0,
+  \label{eq:ft_practical}
+\end{equation}
+结论是实用有限时间：状态在有限时间内进入由 $\Delta$ 决定的残差集，只有 $\Delta=0$ 时才精确到原点。本文不把这一结论推广到位置外环，也不把 $\hat b_i$ 的自适应项与分数幂项同时用于有限时间证明，以避免超出已验证的假设范围。
+
+\subsection{从净加速度到 PX4 推力/姿态指令}
+\label{sec:thrust}
+
+式 \eqref{eq:reduced} 中的 $u_i$ 是净加速度指令。由第 2.1 节的式 \eqref{eq:thrust_map}，所需的推力加速度矢量、指令推力和期望姿态为
+\begin{equation}
+  \mathbf a_T=\mathbf u-g\mathbf e_3,\qquad
+  T_{\mathrm{cmd}}=m\norm{\mathbf a_T},\qquad
+  R_d\mathbf e_3=-\frac{\mathbf a_T}{\norm{\mathbf a_T}}.
+  \label{eq:px4_map}
+\end{equation}
+给定偏航角 $\psi_d$，$R_d$ 由 $\mathbf a_T$ 与 $\psi_d$ 唯一确定。PX4 的消息 \texttt{VehicleAttitudeSetpoint} 使用四元数 $\mathbf q_d$（机体到 NED）和机体系推力分量；节点先将 $R_d$ 转为四元数，再按 x500 的悬停推力参数生成归一化推力
+\begin{equation}
+  f=\operatorname{clip}\!\left(
+    \frac{\norm{\mathbf a_T}}{g}\,\mathrm{MPC\_THR\_HOVER},
+    \,0,\,1\right),
+  \label{eq:thrust_norm}
+\end{equation}
+其中 $\mathrm{MPC\_THR\_HOVER}$ 是 PX4 的悬停推力参数，第 6 节取 $0.6$。注意 $T_{\mathrm{cmd}}$ 是牛顿量纲的总推力，$f$ 是 PX4 的归一化推力设定点，二者不能混用；式 \eqref{eq:thrust_norm} 中不出现质量 $m$，因为质量已经包含在 $T_{\mathrm{cmd}}$ 的定义中，而 PX4 的归一化推力按悬停推力缩放。
+
+在 SITL 中，为模拟等效推力效率下降，节点在式 \eqref{eq:thrust_norm} 之前把推力加速度矢量 $\mathbf a_T$（等价地，指令推力）乘以时变系数 $\kappa(t)$，再计算其范数和归一化推力。该操作改变的是控制指令的推力大小，不是在 Gazebo 中直接修改电机或螺旋桨模型；因此后文将其称为“等效推力指令缩放”或“等效推力效率下降模拟”，而不称为真实执行器故障。姿态四元数由缩放前的 $\mathbf a_T$ 方向确定，缩放只影响推力大小；这与式 \eqref{eq:equivalent_vec} 中的乘性 $\kappa$ 模型一致。PX4 的姿态/角速率内环继续以原有带宽运行，其跟踪误差由 $\Delta_R$ 吸收。
+
+\subsection{工程实现与连续化处理}
+\label{sec:impl}
+
+理论控制器中的 $\sgn(\cdot)$ 是间断的，自适应律也不含死区、滤波和投影。直接按理论式在 100\,Hz 节点中实现，会在速度误差过零附近产生高频切换，并通过 PX4 姿态内环激发抖振；此外，初始误差较大时障碍项会产生较大的瞬态指令，可能触发加速度或推力限幅。为了在保持性能的同时提高可执行性，第 6 节的节点做了以下工程化处理：
+
+\begin{enumerate}[leftmargin=2.2em,itemsep=0.22em,topsep=0.25em]
+  \item \textbf{符号函数连续化。} 用 $\tanh(e_{v,i}/\varepsilon)$ 代替 $\sgn(e_{v,i})$，其中 $\varepsilon>0$ 为边界层宽度。$\varepsilon$ 越小越接近理想符号、残差越小，但等效增益越大、抖振越强；$\varepsilon$ 越大越平滑，但会留下更大的 UUB 残差。第 6 节 SITL 取 $\varepsilon=0.3$。
+  \item \textbf{自适应死区与滤波。} 节点使用 $\dot{\hat b}_i=\gamma_i\max(\abs{e_{v,i}^{f}}-\delta,0)$，其中 $e_{v,i}^{f}$ 是 $e_{v,i}$ 的一阶低通滤波值，$\delta>0$ 为死区。这样内环噪声和采样抖动不会持续“泵高”$\hat b_i$；代价是存在由 $\delta$ 和滤波时间常数决定的稳态残差。第 6 节 SITL 使用 $\delta=0.1$、滤波时间常数 $0.1$\,s。
+  \item \textbf{投影与限幅。} 把 $\hat b_i$ 投影到 $[0,\bar b_i]$，$\bar b_i$ 由安全和执行能力确定；第 6 节取 $\bar b_i=3$。净加速度按 $\abs{u_x},\abs{u_y}\le6$、$-6\le u_z\le3$ 限幅，推力按 $[0,1]$ 限幅，倾斜角按 $45^\circ$ 限幅。理论分析不考虑这些限幅；实际飞行中它们把最坏情况下的控制量限制在 PX4 可执行范围内，但也改变了闭环结构。
+  \item \textbf{安全监控。} 节点监测 $\max_i|\xi_i|$、位置偏差和 \texttt{vehicle\_status} 的 offboard/failsafe 标志；一旦 $\max_i|\xi_i|$ 接近 1 或位置偏差过大，立即触发自动着陆。第 6 节的正常飞行均未触发该安全着陆。
+\end{enumerate}
+
+\begin{notebox}{理论结论与工程实现的边界}
+定理 \ref{thm:main} 只针对理想符号、无饱和、无死区、无滤波且无投影的闭环。上述工程处理都会改变闭环：连续化引入与 $\varepsilon$ 成比例的残差，死区与滤波降低自适应速度，投影限制 $\hat b_i$，限幅改变最坏情况下的控制量。因此，工程闭环不能直接引用定理 \ref{thm:main} 的渐近结论；第 5、6 节中的误差界是仿真/实验观察，并以 UUB 残差的形式解释。若要给出工程闭环的严格 UUB 定理，需要把连续化、死区、投影和饱和一并纳入 Lyapunov 分析，或对它们作出可验证的界估计；本文不把这一步作为已完成的结论。
+\end{notebox}
+
+\begin{keybox}{主控制器算法（单个轴，理想形式）}
+\begin{enumerate}[leftmargin=1.8em,itemsep=0.1em,topsep=0.1em]
+  \item 由参考和测量计算 $e_i=p_i-p_{d,i}$、$\xi_i=e_i/\rho_i$。
+  \item 计算 $v_{r,i}=\dot p_{d,i}+\xi_i\dot\rho_i$、$v_{d,i}=v_{r,i}-k_p\xi_i/(1-\xi_i^2)$、$e_{v,i}=v_i-v_{d,i}$。
+  \item 由式 \eqref{eq:vddot} 计算 $\dot v_{d,i}$。
+  \item 计算 $u_i=\dot v_{d,i}-k_v e_{v,i}-\sgn(e_{v,i})\hat b_i$，并更新 $\dot{\hat b}_i=\gamma_i|e_{v,i}|$。
+  \item 由式 \eqref{eq:px4_map}--\eqref{eq:thrust_norm} 生成 $\mathbf q_d$ 与 $f$，发送给 PX4。
+\end{enumerate}
+\end{keybox}
+
+第 4 节将证明：在假设 (A1)--(A5) 下，若
+\begin{equation}
+  k_v\underline g_i>\frac{1}{2k_p\rho_{i\infty}},
+  \label{eq:gain_condition_preview}
+\end{equation}
+则理想符号闭环满足 $|e_i(t)|<\rho_i(t)$ 且 $e_i(t)\to0$。第 5 节先用理想符号、无饱和的数值模型验证这一条件，再用包含一阶内环滞后、$\tanh$ 连续化和限幅的模型讨论工程化差异；第 6 节在 PX4 SITL 中进一步检验接口、投影和连续化参数的影响。

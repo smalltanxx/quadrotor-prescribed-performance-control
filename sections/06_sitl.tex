@@ -1,0 +1,152 @@
+\section{PX4/Gazebo/ROS 2 软件在环验证}
+
+\subsection{平台与通信架构}
+
+第 5 节的 MATLAB 模型把姿态/角速率内环等效为一阶惯性环节。为了验证控制器接入真实飞控栈后的可行性，搭建了 PX4 软件在环（software-in-the-loop, SITL）平台，软件栈如下：
+
+\begin{itemize}[leftmargin=2.0em,itemsep=0.18em,topsep=0.2em]
+  \item 操作系统：Ubuntu 22.04 LTS；
+  \item 飞控：PX4 1.18（源码位于 \texttt{\textasciitilde/PX4-1.18}）；
+  \item 仿真器：Gazebo Harmonic 8.15，使用 PX4 自带的 x500 模型和 \texttt{default} 世界；
+  \item 中间件：ROS 2 Humble；\texttt{px4\_msgs} 提供 PX4 消息；\texttt{MicroXRCE\allowbreak Agent} 以 UDP 8888 端口运行，PX4 侧由 \texttt{uxrce\_dds\_client} 连接；
+  \item 控制节点：本文编写的 ROS 2 Python 包 \texttt{quad\_ppc}，节点 \texttt{ppc\_quad\allowbreak\_node}，运行频率 100\,Hz；
+  \item 数据：节点以 CSV 记录 100\,Hz 状态、参考、误差、归一化误差、控制量、自适应参数、推力、四元数及 PX4 状态；图 \ref{fig:sitl_nominal}--\ref{fig:sitl_fault} 和表 \ref{tab:sitl_metrics} 由 \texttt{sim\_sitl\_plots.m} 处理日志得到。
+\end{itemize}
+
+图 \ref{fig:sitl_arch} 给出状态反馈与控制指令的完整通信链路。Gazebo 通过 gz-bridge 向 PX4 提供 IMU、气压和位姿真值，PX4 向 Gazebo 发送电机/力矩指令。PX4 的状态经 uORB 话题送往 \texttt{MicroXRCE\allowbreak Agent}，再转换为 ROS 2 的 \texttt{px4\_msgs} 状态话题；ROS 2 节点计算外环和速度内环，发布 \texttt{Offboard\allowbreak Control\allowbreak Mode} 消息以及姿态/推力设定点，这些控制指令沿相反方向经 \texttt{MicroXRCE\allowbreak Agent} 返回 PX4。控制链路是双向的：上侧为状态反馈，下侧为离板控制指令，二者都经 uXRCE-DDS/UDP 8888 传输。MAVLink 心跳仅用于满足 PX4 的 GCS 健康检查和解锁检查，不属于本文的核心控制数据通道，图中用单独的虚线表示。
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  >={Latex[length=1.8mm]},
+  block/.style={draw=teal!70, rounded corners=2pt, fill=mist, minimum height=1.35cm,
+                text width=2.9cm, align=center, inner sep=3pt},
+  fb/.style={->, draw=ink!65, thick},
+  cmd/.style={->, draw=rust, thick},
+  note/.style={->, draw=ink!55, dashed, thick},
+  lab/.style={font=\scriptsize, inner sep=2pt}
+]
+\node[block] (gz) at (0,0) {Gazebo Harmonic\\x500 模型/世界};
+\node[block] (px4) at (9.6,0) {PX4 1.18 SITL\\EKF2 / 姿态 /\\角速率 / 混控};
+\node[block] (agent) at (9.6,-3.0) {MicroXRCE\\Agent\\uXRCE-DDS\\UDP 8888};
+\node[block] (ros) at (0,-3.0) {ROS 2 Humble\\\texttt{ppc\_quad\_node}\\BLF-PPC + 自适应内环};
+\draw[fb] ([yshift=0.18cm]gz.east) -- node[above,lab]{传感器/真值} ([yshift=0.18cm]px4.west);
+\draw[cmd] ([yshift=-0.18cm]px4.west) -- node[below,lab]{电机/力矩} ([yshift=-0.18cm]gz.east);
+\draw[fb] ([xshift=0.18cm]px4.south) -- node[pos=0.32,right,lab]{uORB 状态} ([xshift=0.18cm]agent.north);
+\draw[cmd] ([xshift=-0.18cm]agent.north) -- node[pos=0.68,left,lab]{Offboard 设定点} ([xshift=-0.18cm]px4.south);
+\draw[fb] ([yshift=0.18cm]agent.west) -- node[above,lab]{状态话题} ([yshift=0.18cm]ros.east);
+\draw[cmd] ([yshift=-0.18cm]ros.east) -- node[below,lab]{控制指令话题} ([yshift=-0.18cm]agent.west);
+\node[block, below=0.65cm of ros, text width=2.35cm] (log) {CSV/JSON\\飞行日志};
+\draw[cmd] (ros) -- node[right,lab]{100 Hz} (log);
+\node[block, above=0.65cm of px4, text width=2.65cm, draw=ink!45, fill=sand, dashed] (gcs) {MAVLink GCS 心跳};
+\draw[note] (gcs) -- node[right,lab]{仅解锁/参数} (px4);
+\end{tikzpicture}
+\caption{PX4 SITL 平台的状态反馈与控制指令通信架构。深色箭头表示状态反馈链路，锈红色箭头表示离板控制指令链路；两条链路都经 uXRCE-DDS，ROS 2 的设定点经 Agent 返回 PX4。MAVLink 心跳仅用于 GCS/解锁检查。RUN 阶段 PX4 的位置/速度环由节点外环替代，姿态/角速率内环保留。}
+\label{fig:sitl_arch}
+\end{figure}
+
+为了让没有遥控器的 SITL 能够解锁，实验前用一个小脚本向 PX4 写入 \texttt{COM\_RC\_IN\_MODE=4}（不使用遥控器）、\texttt{NAV\_DLL\_ACT=0}（不要求 GCS 数据链）和 \texttt{COM\_ARM\_MIS\_REQ=0}（不要求任务）；同时提供一个只发送 MAVLink \texttt{HEARTBEAT} 的最小 GCS 心跳脚本（脚本为 \texttt{report/sitl/gcs\_heartbeat.py}，参数设置脚本为 \texttt{set\_px4\_params.py}）。控制指令和飞行状态仍全部经 \texttt{MicroXRCE\allowbreak Agent}/uXRCE-DDS 传输。
+
+\subsection{控制节点与离板时序}
+
+节点 \texttt{ppc\_quad\allowbreak\_node} 采用以下状态机：
+\[
+  \begin{aligned}
+    &\text{WAIT}\to\text{PRESTREAM}\to\text{SET\_OFFBOARD}\to\text{ARM}\\
+    &\quad\to\text{TAKEOFF}\to\text{HOVER}\to\text{RUN}\to\text{LAND}\to\text{DONE}.
+  \end{aligned}
+\]
+在 PRESTREAM、SET\_OFFBOARD 和 ARM 阶段，节点以 100\,Hz 发布位置模式的 \texttt{Offboard\allowbreak Control\allowbreak Mode} 消息和当前位置/起飞点位置的 \texttt{Trajectory\allowbreak Setpoint} 消息，先让 PX4 进入 offboard 模式，再解锁；这样避免“先解锁、后切 offboard”在无遥控器条件下被 PX4 的健康检查拒绝。解锁后节点用位置设定点让 x500 从地面起飞到 5\,m，并在 HOVER 阶段保持 2\,s；随后切入 RUN 阶段，发布 \texttt{Offboard\allowbreak Control\allowbreak Mode} 的 attitude 字段和 \texttt{Vehicle\allowbreak Attitude\allowbreak Setpoint}，由本文控制器计算净加速度 $\mathbf u$，再经式 \eqref{eq:px4_map}--\eqref{eq:thrust_norm} 得到 $\mathbf q_d$ 与归一化推力。RUN 结束后节点发送 \texttt{VEHICLE\_\allowbreak CMD\_\allowbreak DO\_\allowbreak SET\_\allowbreak MODE} 进入自动着陆，等待 \texttt{VehicleLandDetected.landed} 且 \texttt{VehicleStatus} 为未解锁状态，然后写 JSON 并退出。
+
+节点订阅/发布的主要话题为：
+\begin{itemize}[leftmargin=1.8em,itemsep=0.12em,topsep=0.15em]
+  \item 订阅：\texttt{/fmu/out/vehicle\_local\_position\_v1}、\texttt{/fmu/out/vehicle\_status\_v4}、\texttt{/fmu/out/vehicle\_land\_detected}、\texttt{/fmu/out/vehicle\_attitude}；
+  \item 发布：\texttt{/fmu/in/offboard\_control\_mode}、\texttt{/fmu/in/trajectory\_setpoint}、\texttt{/fmu/in/vehicle\_attitude\_setpoint\_v1}、\texttt{/fmu/in/vehicle\_command}。
+\end{itemize}
+话题名中的版本后缀由 \texttt{px4\_msgs} 的 \texttt{MESSAGE\_VERSION} 自动拼接，节点中封装了 \texttt{vt()} 辅助函数。节点在 RUN 阶段执行式 \eqref{eq:outer_law}--\eqref{eq:vddot} 和式 \eqref{eq:main_u}--\eqref{eq:main_law} 的连续化版本，使用 $\varepsilon=0.3$、自适应死区 $\delta=0.1$、低通时间常数 $\tau_a=0.1$\,s 和投影上限 $\bar b=3$；加速度按 $\abs{u_x},\abs{u_y}\le6$、$-6\le u_z\le3$\,m/s$^2$ 限幅，倾斜角按 $45^\circ$ 限幅。自适应律使用经过低通滤波后的速度误差更新，符号项使用原始速度误差。节点还会监测 $\max_i|\xi_i|$、位置偏差和 offboard/failsafe 标志；如果 $\abs{\xi_i}$ 接近 1 或位置偏差超过 2\,m，节点会发送自动着陆并退出，以保证仿真安全。
+
+需要说明初始状态的处理。RUN 阶段开始时节点将参考位置重置为当前悬停位置，因此
+\begin{equation}
+  e_i(0)=0,\qquad \xi_i(0)=0.
+  \label{eq:sitl_initial}
+\end{equation}
+这意味着本节的 SITL 实验检验的是运行过程中的误差约束和推力缩放后的恢复能力，而不是非零初始误差下的初始瞬态。非零初始误差（$\xi_i(0)=0.5,-0.3,0.3$）的包络进入过程已经第 5.2 节的 MATLAB 仿真覆盖；SITL 中的初始瞬态约束仍是后续工作，本文不把二者混同。
+
+\subsection{实验场景与参数}
+
+HOVER 阶段结束后，RUN 阶段的参考轨迹为两个五阶多项式平滑阶跃：
+\begin{equation}
+  p_{d,x}(t)=p_{0,x}+1.5\,s(t;0,6),\qquad
+  p_{d,y}(t)=p_{0,y}+1.0\,s(t;8,14),\qquad
+  p_{d,z}(t)=p_{0,z},
+  \label{eq:sitl_ref}
+\end{equation}
+其中 $s(t;t_a,t_b)$ 是归一化的五阶 smoothstep，满足 $s(t_a)=0$、$s(t_b)=1$ 且两端一、二阶导为零。$p_{0}$ 是 RUN 开始时的位置。PPF 参数取 $\rho_0=0.6$、$\rho_\infty=0.3$、$\lambda=0.15$；控制器参数取 $k_p=0.45$、$k_v=5$、$\gamma=1$、$\varepsilon=0.3$，自适应死区 $\delta=0.1$、低通时间常数 $\tau_a=0.1$\,s、投影上限 $\bar b=3$；加速度限幅为 $\abs{u_x},\abs{u_y}\le6$、$-6\le u_z\le3$\,m/s$^2$。验证条件 \eqref{eq:thm_condition}：$g_{\min}=0.8$ 时
+\begin{equation}
+  k_vg_{\min}=5\times0.8=4.0>
+  \frac{1}{2k_p\rho_\infty}=\frac{1}{2\times0.45\times0.3}=3.70.
+  \label{eq:sitl_condition}
+\end{equation}
+这里 $k_p=0.45$ 而不是第 5 节的 2，是因为 PX4 姿态/角速率内环的带宽和延迟限制了外环增益；$k_p/\rho_\infty=1.5$ 是等效位置增益。由于 RUN 开始时 $\xi_i=0$，而 $\rho_0=0.6$ 相对初始误差很宽，SITL 的 PPF 主要在推力缩放后的残差段起作用；这也使 SITL 的 $\max|\xi_i|$（0.643）比第 5 节主仿真（0.502）更接近边界。
+
+在 RUN 阶段的 $t=18$\,s，节点开始把推力加速度矢量（等价地，指令推力）乘以 $g(t)$，使其在 3\,s 内从 1 线性下降到 0.8，并保持到结束。该操作属于\textbf{推力指令缩放}，不是 Gazebo 中电机或螺旋桨动力学故障的直接注入；它通过控制指令层模拟 20\% 等效推力效率下降。由于节点在姿态映射后按 $g(t)$ 缩放推力大小，推力方向不变，等效模型中的乘性增益和重力补偿偏差同时出现。选择斜坡而非阶跃，是为了给姿态内环和自适应项一个过渡过程，也便于观察 $\hat b_z$ 的增长。PID 基线使用完全相同的参考、起飞/着陆时序、内环和限幅，只是把外环替换为
+\begin{equation}
+  v_{d,i}=v_{r,i}-k_{p,\mathrm{PID}}e_i-k_{i,p}\int e_i\dd t,
+  \qquad
+  u_{0,i}=\dot v_{d,i}-k_v e_{v,i}-k_{i,v}\int e_{v,i}\dd t,
+  \label{eq:sitl_pid}
+\end{equation}
+其中 $k_{p,\mathrm{PID}}=1.2$、$k_{i,p}=0.2$、$k_v=5$、$k_{i,v}=0.5$。PID 没有 PPF 和自适应项；它的积分初值为零，积分限幅为 $\pm1$，其余限幅与所提方法相同。
+
+共完成四次飞行：所提方法无故障（\texttt{ppc\_nominal}）、所提方法 20\% 推力指令缩放（\texttt{ppc\_gain\_ramp}）、PID 无故障（\texttt{pid\_nominal}）和 PID 20\% 推力指令缩放（\texttt{pid\_gain\_ramp}）。无故障的所提与 PID 运行分别持续 30\,s 和 20\,s；图 \ref{fig:sitl_nominal} 和表 \ref{tab:sitl_metrics} 对两者统一取前 20\,s，推力缩放两组统一取 0--30\,s。所提方法的无故障运行中，$\hat b_z$ 在前 20\,s 内达到 2.559，并在完整 30\,s 运行的第 28.07\,s 到达投影上限 3；该现象在没有推力缩放时也会发生，说明 $\hat b_z$ 吸收的是综合未建模残差，而不是单一的推力效率变化。四次运行均使用同一台 x500 SITL；由于每次着陆点不同，图 \ref{fig:sitl_nominal}--\ref{fig:sitl_fault} 中的 $x,y$ 已减去各自 RUN 起点的位置，高度保持绝对 NED 高度。原始 CSV/JSON 日志在 \texttt{report/sitl/data/}，节点代码在 \texttt{report/sitl/quad\_ppc/}。
+
+\subsection{实验结果}
+
+图 \ref{fig:sitl_nominal} 给出无故障时 $x,y$ 与高度的跟踪结果。所提方法和 PID 都能完成两个平滑阶跃，$x,y$ 的曲线基本重合。表 \ref{tab:sitl_metrics} 显示，在 0--20\,s 的共同窗口内，PID 的最大归一化误差（0.450）、最大位置误差（0.234\,m）和最大轴向 RMSE（0.127\,m）均小于所提方法（0.531、0.267\,m、0.164\,m）；所提方法的末态最大误差为 0.094\,m，PID 为 0.108\,m。两种方法都没有越出归一化包络，但标称性能并非由所提方法全面占优。高度通道存在初始下沉和稳态偏差，两种方法的高度曲线并不完全重合；在共同窗口内 PID 的最大误差和 RMSE 更小，但所提方法的末态最大误差略小。因此，本文不把无故障工况作为所提方法优于 PID 的证据；比较的重点应放在推力指令缩放后的误差约束能力。
+
+\begin{figure}[htbp]
+\centering
+\includesvg[width=0.98\linewidth]{figures/sitl_nominal}
+\caption{SITL 无故障对比（统一取 0--20\,s）：\textbf{(a)} $x$；\textbf{(b)} $y$；\textbf{(c)} 高度。实线为 Proposed，虚线为 PID baseline，点线为 Reference；$x,y$ 已减去各自 RUN 起点。Proposed 表示本文提出的基于障碍 Lyapunov 预设性能控制与自适应扰动补偿的级联控制器。标称工况下 PID 的最大轴向 RMSE（0.127\,m）小于 Proposed（0.164\,m）。}
+\label{fig:sitl_nominal}
+\end{figure}
+
+图 \ref{fig:sitl_fault} 给出 20\% 推力指令缩放下的结果。\textbf{(a)} 高度：PID 在 $t\approx20$\,s 后明显下沉，所提方法的高度保持在参考附近。\textbf{(b)} 高度误差 $e_z$ 与包络 $\pm\rho$：PID 的 $e_z$ 越过 $+0.3$\,m，最大约 0.587\,m；所提方法最大约 0.258\,m，仍在包络内。\textbf{(c)} 归一化误差 $\xi_z$：PID 最大 1.93，越出边界；所提方法最大 0.643。\textbf{(d)} 自适应补偿幅值 $\hat b_z$ 与推力指令缩放系数 $g(t)$：所提方法的 $\hat b_z$ 在 21.07\,s 到达投影上限 3，说明当前参数下综合补偿需求已经达到人为设定上限；这不是对推力效率的物理估计。表 \ref{tab:sitl_metrics} 汇总四次运行在共同窗口内的指标。
+
+\begin{figure}[htbp]
+\centering
+\includesvg[width=0.98\linewidth]{figures/sitl_fault}
+\caption{SITL 20\% 推力指令缩放对比：\textbf{(a)} 高度；\textbf{(b)} 高度误差与包络；\textbf{(c)} 归一化高度误差；\textbf{(d)} 所提方法的自适应补偿幅值 $\hat b_z$、投影上限 3 与推力指令缩放系数 $g(t)$。Proposed 表示本文提出的基于障碍 Lyapunov 预设性能控制与自适应扰动补偿的级联控制器；PID baseline 为式 \eqref{eq:sitl_pid} 的线性级联 PID；Reference 为参考轨迹。PID 的 $|\xi_z|$ 达到 1.93 并越出包络，所提方法保持 0.643。}
+\label{fig:sitl_fault}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{@{}p{3.55cm} c c c c c c@{}}
+\toprule
+\rowcolor{mist}
+工况 & 区间 & $\max\abs{\xi_i}$ & $\max\abs{e_i}$/m & RMSE/m & 末态/m & $\max\abs{u_i}$/(m/s$^2$) \\
+\midrule
+Proposed（无故障） & 0--20\,s & 0.531 & 0.267 & 0.164 & 0.094 & 2.362 \\
+PID baseline（无故障） & 0--20\,s & 0.450 & 0.234 & 0.127 & 0.108 & 2.388 \\
+Proposed（20\%） & 0--30\,s & 0.643 & 0.258 & 0.174 & 0.191 & 5.211 \\
+PID baseline（20\%） & 0--30\,s & 1.931 & 0.587 & 0.334 & 0.572 & 5.216 \\
+\bottomrule
+\end{tabularx}
+\caption{PX4 SITL 四次运行的指标。统计区间对无故障组统一为 0--20\,s，对推力缩放组统一为 0--30\,s。定义：$\max_{t}\max_i\abs{\xi_i(t)}$；$\max_{t}\max_i\abs{e_i(t)}$；最大轴 RMSE 为 $\max_i\sqrt{\frac1T\int_{\mathcal T}e_i^2(t)\dd t}$；末态误差取窗口终点；$\max_{t}\max_i\abs{u_i(t)}$。日志中最大控制量幅值分别为 5.211 和 5.216\,m/s$^2$，均低于各轴加速度限幅（$x/y$ 为 $\pm6$，$z$ 为 $-6$ 至 $3$\,m/s$^2$）。}
+\label{tab:sitl_metrics}
+\end{table}
+
+表 \ref{tab:sitl_metrics} 表明，所提方法在推力指令缩放工况下仍保持 $|\xi_i|<1$，而 PID 的高度误差和归一化误差都明显越出包络。两种方法的最大控制量相近（5.211 与 5.216\,m/s$^2$），因此差异不是由“PID 饱和、所提方法未饱和”造成的；它来自预设性能外环与自适应扰动补偿的组合。在共同窗口内，PID 在无故障工况的最大误差和 RMSE 更小；所提方法的优势主要体现在推力缩放后的包络保持能力，而不是所有标称指标。
+
+\subsection{讨论}
+
+SITL 结果有三点需要说明。第一，所提方法的高度残差和归一化误差（末态约 0.1--0.2\,m，最大约 0.267\,m）比第 5 节 MATLAB 主仿真（约 $10^{-3}$\,m）大得多，主要原因是 $\varepsilon=0.3$、自适应死区 0.1、低通时间常数 0.1\,s、PX4 姿态内环延迟和悬停推力映射偏差。这些工程化处理是为了抑制抖振，代价是更大的 UUB 残差；第 5 节的 $\varepsilon=0.05$ 主仿真没有死区/滤波，因此残差更小。这与定理 \ref{thm:main} 的“理想符号、无投影、无饱和渐近”和工程实现的“UUB 残差”之间的区别一致，但工程闭环的严格 UUB 证明不在本文范围内。
+
+第二，$\hat b_z$ 在无故障 30\,s 运行的 28.07\,s 和推力缩放运行的 21.07\,s 都到达投影上限 3。即使没有人为推力缩放，自适应项也会因悬停推力映射偏差、姿态内环延迟、$\tanh$ 边界层和死区而增大；推力缩放只是让它更早到达。因此，$\hat b_z$ 应解释为闭环等效不确定性的补偿幅值，而不是推力效率的在线辨识值。它到达上限说明当前投影上界可能限制了进一步提高补偿的余地，也说明未来需要通过更好的悬停推力标定、姿态内环带宽和参数整定来降低未建模残差。图 \ref{fig:sitl_fault}(d) 中明确画出了投影上限，避免把“达到 3”误读为“准确估计出 0.8 的推力效率”。
+
+第三，SITL 只做了单次运行，没有风场随机化、传感器噪声、通信延迟随机化或蒙特卡洛统计；x500 模型、PX4 参数和悬停推力映射仍是理想化的。因此，本节只能说明控制器在所测试的单次 SITL 工况下可以接入 PX4 飞控栈，并在推力指令缩放时保持包络，不能据此声称复杂环境下的统计鲁棒性。此外，RUN 阶段从 $\xi_i(0)=0$ 开始，初始瞬态约束主要在 MATLAB 仿真中检验，SITL 的非零初始误差工况仍是后续工作。后续可在 Gazebo 中加入风场、传感器噪声、多个初始条件和执行器故障，并进一步做硬件在环或实飞。

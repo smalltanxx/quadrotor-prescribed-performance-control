@@ -1,0 +1,236 @@
+\section{稳定性分析}
+
+\subsection{预备引理}
+
+本节先列出后面反复使用的五个工具。它们的证明是标准的，这里只列陈述，以便后文引用\cite{slotine,ioannou}.
+
+\begin{lemma}[Young 不等式]
+\label{lemma_young}
+对任意 $a,b\ge0$ 与 $\sigma>0$，有
+\begin{equation}
+  ab\le \sigma a^2+\frac{b^2}{4\sigma}.
+  \label{eq:lemma_young}
+\end{equation}
+\end{lemma}
+
+\begin{lemma}[障碍函数的边界性质]
+\label{lemma_barrier}
+设 $\rho(t)>\rho_\infty>0$ 连续可微，$\xi=e/\rho$，$\abs{\xi(0)}<1$，$V_p=-\frac12\ln(1-\xi^2)$。若存在常数 $M<\infty$ 使 $V_p(t)\le M$ 对所有 $t\ge0$ 成立，则
+\begin{equation}
+  \abs{\xi(t)}\le \sqrt{1-e^{-2M}}<1,\qquad \forall t\ge0.
+  \label{eq:lemma_barrier}
+\end{equation}
+\end{lemma}
+
+\begin{proof}
+由 $V_p(t)=-\frac12\ln(1-\xi^2(t))\le M$ 得 $1-\xi^2(t)\ge e^{-2M}$，即 $\xi^2(t)\le1-e^{-2M}$。
+\end{proof}
+
+\begin{lemma}[Barbalat 引理]
+\label{lemma_barbalat}
+若 $f(t)$ 一致连续，且 $\lim_{t\to\infty}\int_0^t f(s)\dd s$ 存在，则 $f(t)\to0$。
+\end{lemma}
+
+\begin{lemma}[有限时间比较引理]
+\label{lemma_ft}
+设 $V(t)\ge0$ 满足 $\dot V(t)\le -cV(t)^p$，其中 $c>0$、$0<p<1$，则 $V$ 在有限时间内到达零，且
+\begin{equation}
+  T\le\frac{V(0)^{1-p}}{c(1-p)}.
+  \label{eq:lemma_ft}
+\end{equation}
+\end{lemma}
+
+\begin{lemma}[比较引理]
+\label{lemma_compare}
+若 $\dot V\le-\alpha V+\beta$，$\alpha>0$、$\beta\ge0$，则
+\begin{equation}
+  V(t)\le e^{-\alpha(t-t_0)}V(t_0)+\frac{\beta}{\alpha}\left(1-e^{-\alpha(t-t_0)}\right),
+  \qquad \limsup_{t\to\infty}V(t)\le\frac{\beta}{\alpha}.
+  \label{eq:lemma_compare}
+\end{equation}
+\end{lemma}
+
+\subsection{主定理：预设性能与渐近跟踪}
+\label{sec:main_theorem}
+
+\begin{theorem}[主结果]
+\label{thm:main}
+考虑式 \eqref{eq:reduced} 的等效级联系统、外环 \eqref{eq:outer_law}--\eqref{eq:vddot} 和内环 \eqref{eq:main_law}--\eqref{eq:main_u}。在假设 (A1)--(A5) 下，若存在未知有界常数 $C_i$ 使 $\abs{F_i}\le C_i$，且对每个 $i\in\{x,y,z\}$ 有
+\begin{equation}
+  k_v\underline g_i>\frac{1}{2k_p\rho_{i\infty}},
+  \label{eq:thm_condition}
+\end{equation}
+则在由初始条件确定的闭环运行区域内，所有信号有界，性能包络不被穿越，且
+\begin{equation}
+  \lim_{t\to\infty}e_i(t)=0,\qquad
+  \lim_{t\to\infty}e_{v,i}(t)=0,\qquad i=x,y,z.
+  \label{eq:thm_conclusion}
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+取
+\begin{equation}
+  V=\sum_iV_{p,i}+V_v,
+  \label{eq:thm_V}
+\end{equation}
+其中 $V_{p,i}$ 由式 \eqref{eq:Vp} 给出，$V_v$ 由式 \eqref{eq:main_V} 给出。由假设 (A4) 和 $C_i<\infty$，$V(0)<\infty$。
+
+先处理外环。由式 \eqref{eq:Vpdot_design}，对耦合项使用引理 \ref{lemma_young}：
+\begin{equation}
+  \frac{\xi_i e_{v,i}}{\rho_i(1-\xi_i^2)}
+  =\frac{\xi_i}{\sqrt{\rho_i}(1-\xi_i^2)}\cdot
+   \frac{e_{v,i}}{\sqrt{\rho_i}}
+  \le\frac{k_p}{2}\frac{\xi_i^2}{\rho_i(1-\xi_i^2)^2}
+   +\frac{e_{v,i}^2}{2k_p\rho_i}.
+  \label{eq:thm_young_outer}
+\end{equation}
+又因为 $\rho_i(t)\ge\rho_{i\infty}$，有
+\begin{equation}
+  \dot V_p
+  :=\sum_i\dot V_{p,i}
+  \le-\frac{k_p}{2}\sum_i\frac{\xi_i^2}{\rho_i(1-\xi_i^2)^2}
+      +\sum_i\frac{e_{v,i}^2}{2k_p\rho_{i\infty}}.
+  \label{eq:thm_Vp}
+\end{equation}
+再处理内环。由式 \eqref{eq:main_dv_inner}，
+\begin{equation}
+  \dot V_v\le-\sum_i k_v\underline g_i e_{v,i}^2.
+  \label{eq:thm_Vv}
+\end{equation}
+将式 \eqref{eq:thm_Vp}--\eqref{eq:thm_Vv} 相加，得
+\begin{equation}
+  \dot V
+  \le-\frac{k_p}{2}\sum_i\frac{\xi_i^2}{\rho_i(1-\xi_i^2)^2}
+      -\sum_i\left(k_v\underline g_i-\frac{1}{2k_p\rho_{i\infty}}\right)e_{v,i}^2
+  \le0,
+  \label{eq:thm_dv}
+\end{equation}
+最后一步使用了条件 \eqref{eq:thm_condition}。因此 $V(t)\le V(0)$。由 $V_{p,i}(t)\le V(0)$ 和引理 \ref{lemma_barrier}，
+\begin{equation}
+  \abs{\xi_i(t)}\le\sqrt{1-e^{-2V(0)}}<1,
+  \label{eq:thm_funnel}
+\end{equation}
+即性能包络不被穿越；同时由 $V_v(t)\le V(0)$ 得 $e_{v,i}$ 和 $\hat b_i$ 有界。
+
+下面验证其余信号的有界性。由 $\xi_i$ 有界、参考 $\dot p_{d,i},\ddot p_{d,i}$ 有界及式 \eqref{eq:outer_law}，$v_{r,i}$、$v_{d,i}$ 有界；由 $e_{v,i}$ 有界得 $v_i=v_{d,i}+e_{v,i}$ 有界。由式 \eqref{eq:vddot}，$\dot v_{d,i}$ 由参考、$\rho_i$、$\dot\rho_i$、$\ddot\rho_i$、$\xi_i$、$\dot\xi_i$ 组成，这些量均有界，故 $\dot v_{d,i}$ 有界。再由 $\hat b_i$ 有界和式 \eqref{eq:main_u}，控制输入 $u_i$ 有界。由式 \eqref{eq:evdyn} 和 \eqref{eq:xidot}，$\dot e_{v,i}$ 和 $\dot\xi_i$ 有界，因此 $e_{v,i}$ 和 $\xi_i$ 一致连续。
+
+最后，对式 \eqref{eq:thm_dv} 从 $0$ 到 $t$ 积分，得
+\begin{equation}
+  \int_0^t\left[
+    \frac{k_p}{2}\sum_i\frac{\xi_i^2(s)}{\rho_i(s)(1-\xi_i^2(s))^2}
+    +\sum_i\left(k_v\underline g_i-\frac{1}{2k_p\rho_{i\infty}}\right)e_{v,i}^2(s)
+  \right]\dd s\le V(0)-V(t)\le V(0).
+  \label{eq:thm_integral}
+\end{equation}
+被积函数非负、可积；由 $\xi_i$、$e_{v,i}$、$u_i$ 有界，其导数也有界，因而一致连续。由引理 \ref{lemma_barbalat}，被积函数中每一项趋于零，从而
+\begin{equation}
+  \xi_i(t)\to0,\qquad e_{v,i}(t)\to0.
+  \label{eq:thm_barbalat}
+\end{equation}
+由 $e_i=\rho_i\xi_i$ 和 $\rho_i$ 有界，得到 $e_i(t)\to0$。证毕。
+\end{proof}
+
+\begin{remark}[区域性与扰动上界]
+定理 \ref{thm:main} 的证明在“存在 $C_i$ 使 $\abs{F_i}\le C_i$”的区域内进行。条件 (A3) 中的 $C_i$ 依赖闭环运行区域；由 $V(t)\le V(0)$ 可得 $\xi_i$、$e_{v,i}$、$\hat b_i$ 有界，再结合参考和性能函数有界，可验证该区域内的 $\dot v_{d,i}$ 有界，因而 $C_i$ 的存在性与结论自洽。这一论证得到的是一族由初始条件 $V(0)$ 刻画的区域结论，而不是对所有初值的全局结论。若需要全局表述，需要额外处理自适应参数投影、执行器饱和和初始包络约束；这些已超出本文主定理的理想设定。
+\end{remark}
+
+\begin{remark}[理想符号、投影与连续化]
+定理 \ref{thm:main} 使用理想的 $\sgn(\cdot)$，并且不包含参数投影、死区、滤波和执行器饱和。第 3.6 节列出的工程处理会改变闭环结构：$\tanh$ 连续化引入边界层残差，死区和滤波降低自适应速度，投影限制 $\hat b_i$，限幅改变最坏情况下的控制量。因此，第 5、6 节中工程仿真的误差不能用来“证明”定理 \ref{thm:main} 对工程控制器成立；它们只能说明在给定参数和工况下的实际误差界。第 5.1 节专门用理想符号、无饱和的数值模型验证定理条件，工程化模型单独给出其结果。
+\end{remark}
+
+\subsection{常值增益的参数吸收命题}
+\label{sec:param_prop}
+
+\begin{proposition}[参数吸收]
+\label{prop:param}
+若每个 $g_i$ 为未知常值，有效扰动具有结构 \eqref{eq:param_struct}，回归向量 $\psi_i$ 在闭环运行区域内逐分量有界，采用式 \eqref{eq:param_law} 和式 \eqref{eq:outer_law}--\eqref{eq:vddot}，并满足
+\begin{equation}
+  k_v g_i>\frac{1}{2k_p\rho_{i\infty}},\qquad i=x,y,z,
+  \label{eq:prop_param_cond}
+\end{equation}
+则在初始包络条件下，闭环信号有界、性能包络不被穿越，且 $e_i(t)\to0$。
+\end{proposition}
+
+\begin{proof}
+取
+\begin{equation}
+  V=\sum_iV_{p,i}
+   +\frac12\sum_i e_{v,i}^2
+   +\sum_i\frac{g_i}{2}\left(\norm{A_i-\hat A_i}^2+(b_i-\hat b_i)^2\right).
+  \label{eq:prop_param_V}
+\end{equation}
+由式 \eqref{eq:param_dv}，内环部分的导数为 $-\sum_i k_v g_i e_{v,i}^2$。外环仍用式 \eqref{eq:thm_young_outer}--\eqref{eq:thm_Vp} 的 Young 放缩；与式 \eqref{eq:param_dv} 相加，得
+\begin{equation}
+  \dot V
+  \le-\frac{k_p}{2}\sum_i\frac{\xi_i^2}{\rho_i(1-\xi_i^2)^2}
+     -\sum_i\left(k_v g_i-\frac{1}{2k_p\rho_{i\infty}}\right)e_{v,i}^2
+  \le0.
+  \label{eq:prop_param_dv}
+\end{equation}
+后续有界性、障碍边界和 Barbalat 论证与定理 \ref{thm:main} 相同，故 $\xi_i(t)\to0$、$e_{v,i}(t)\to0$，进而 $e_i(t)\to0$。证毕。
+\end{proof}
+
+\begin{remark}[等价性与适用边界]
+式 \eqref{eq:param_equiv} 表明，在 $\hat A_i=\hat w_i$、$\hat b_i=\hat\varepsilon_i$ 的记号下，参数吸收和加权估计得到相同的 $\dot V_v$。该命题需要 $g_i$ 为未知常值，并要求 $F_i$ 具有式 \eqref{eq:param_struct} 的回归结构；$g_i$ 一旦时变，式 \eqref{eq:param_V} 中的 $g_i$ 无法移到导数外，证明会出现 $\dot g_i$ 项。第 5.4 节的标量对比将展示这一边界：常值 $g$ 下参数吸收的残差接近数值零，时变 $g$ 下则留下明显残差，而自适应扰动补偿仍保持较小的边界层残差。参数吸收的结论也不能自动推广到姿态内环残差时变或 $F_i$ 无回归结构的情形。
+\end{remark}
+
+\subsection{有限时间扩展命题}
+\label{sec:finite_prop}
+
+\begin{proposition}[有限时间内环]
+\label{prop:finite}
+考虑内环误差系统 \eqref{eq:evdyn}。若 $g_i(t)$ 有已知正下界 $\underline g_i$，$\abs{F_i}\le C_i$ 中 $C_i$ 已知，采用
+\begin{equation}
+  u_{0,i}=-k_v e_{v,i}-c_v\sig^\alpha(e_{v,i})-\beta_i\sgn(e_{v,i}),
+  \qquad
+  \beta_i\ge\frac{C_i}{\underline g_i},
+  \label{eq:prop_ft_law}
+\end{equation}
+其中 $0<\alpha<1$、$c_v>0$，则 $e_{v,i}$ 在有限时间内到达原点。该结论仅针对速度内环。
+\end{proposition}
+
+\begin{proof}
+取 $V_v=\frac12\sum_i e_{v,i}^2$。由 $e_{v,i}F_i\le C_i|e_{v,i}|$ 及 $\beta_i\underline g_i\ge C_i$，有
+\begin{equation}
+  \begin{aligned}
+    \dot V_v
+    &\le-\sum_i k_v g_i e_{v,i}^2
+        -\sum_i c_v g_i\abs{e_{v,i}}^{1+\alpha}
+        -\sum_i(g_i\beta_i-C_i)\abs{e_{v,i}}\\
+    &\le-\sum_i k_v\underline g_i e_{v,i}^2
+        -\sum_i c_v\underline g_i\abs{e_{v,i}}^{1+\alpha}.
+  \end{aligned}
+  \label{eq:prop_ft_dv}
+\end{equation}
+记 $\underline g:=\min_i\underline g_i$，令 $p=(1+\alpha)/2\in(1/2,1)$。由式 \eqref{eq:ft_sum}，有
+\begin{equation}
+  \sum_i\abs{e_{v,i}}^{1+\alpha}\ge(2V_v)^p,
+  \label{eq:prop_ft_sum}
+\end{equation}
+故
+\begin{equation}
+  \dot V_v\le -cV_v^p,\qquad c=2^p c_v\underline g,
+  \label{eq:prop_ft_ineq}
+\end{equation}
+式 \eqref{eq:prop_ft_ineq} 是全局不等式，不依赖“$V_v$ 足够小”的局部条件。由引理 \ref{lemma_ft}，$V_v$ 在有限时间内到达零，即 $e_{v,i}$ 有限时间收敛。证毕。
+\end{proof}
+
+\begin{remark}[有限时间结论的边界]
+命题 \ref{prop:finite} 证明的是速度内环误差 $e_{v,i}$ 的有限时间收敛，不自动推出位置误差 $e_i$ 具有同样的有限时间性质。原因在于外环的障碍 Lyapunov 函数含有 $\rho_i(t)$ 的时变项和 $V_{p,i}$ 的分数幂耦合；若要得到位置—速度级联的有限时间结论，需要对外环的分数幂项和 $\rho_i(t)$ 的下界作进一步处理。本文没有证明这一点，也不在摘要和结论中把它作为已证结论。若 $C_i$ 未知，只能采用线性阻尼加分数幂的式 \eqref{eq:ft_linear}，得到实用有限时间；第 5.5 节的数值实验按这一边界设置。
+\end{remark}
+
+\subsection{四类结果的比较与适用边界}
+\label{sec:results_compare}
+
+表 \ref{tab:strategies} 已经汇总了四类控制策略的适用条件和理论结论。这里补充说明它们在证明结构和结论层面的关系，而不是把四类结果写成互相替代或逐级“更强”的关系。
+
+鲁棒阻尼补偿只使用扰动有界性。它不估计参数，也不使用符号项，因此控制律光滑、实现简单；代价是只能得到 UUB，残差半径与未知 $C_i$ 成正比。若已知扰动上界并改用符号补偿，内环可以渐近收敛，但上界的保守性会直接进入控制量。
+
+参数吸收利用了更强的结构信息：增益为常值、扰动可写成已知基函数的线性组合。它把未知增益吸收到参数中，使 Lyapunov 导数中的交叉项完全相消，因此内环渐近，且在与外环结合后位置误差渐近。代价是当 $g_i$ 时变或扰动不具备回归结构时，$g_i$ 的时间导数会破坏证明。因此参数吸收不是主方法的“更精确版本”，而是不同不确定性结构下的另一类设计。
+
+主方法只要求 $g_i(t)$ 有未知正下界、扰动上界未知。它通过 $\hat b_i$ 在线估计 $C_i/\underline g_i$ 的保守值，并用符号项匹配未知扰动；在理想符号下同时得到位置外环的预设性能和渐近跟踪。其代价是符号项在实现中必须连续化，且 $\hat b_i$ 只具有补偿意义，不一定收敛到物理参数。第 3.6 节列出的死区、滤波、投影和限幅进一步说明，主定理的假设与工程闭环之间存在明确差距。
+
+有限时间扩展需要已知增益下界和扰动上界，并采用分数幂项和符号项。它给出的是速度内环的有限时间收敛；若扰动上界未知，只能用线性阻尼换取实用有限时间。本文没有证明整个级联的有限时间收敛，因此不把它写成主定理的加强。
+
+还有三点需要强调。第一，主定理只证明“状态收敛”，不证明参数收敛：$\hat b_i$ 可能停在某个保守值上，$\hat A_i$ 也不一定收敛到真值；参数收敛需要持续激励等额外条件。第二，条件 \eqref{eq:thm_condition} 中的 $\underline g_i$ 只用于证明；设计者可以选择足够大的 $k_v$ 来满足它，但控制器本身不需要知道 $\underline g_i$。第三，本文的预设性能来自障碍 Lyapunov 函数，而不是显式误差变换；直接障碍形式避免了误差变换中 $\mu(t)$ 的放大，但控制量在靠近边界时增大，实际中需要限幅和安全监控。第 6 节所提方法的两次 SITL 运行中 $|\xi_i|$ 均小于 1，这是实验观察，不是主定理对工程闭环的直接推论。

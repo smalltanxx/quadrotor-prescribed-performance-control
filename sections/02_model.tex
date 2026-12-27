@@ -1,0 +1,186 @@
+\section{问题描述与系统建模}
+
+\subsection{四旋翼动力学与等效级联模型}
+
+取地面惯性系为北—东—地（NED）坐标系，$\mathbf p=[x,y,z]^{\mathrm T}$、$\mathbf v=[\dot x,\dot y,\dot z]^{\mathrm T}$ 分别为四旋翼的位置和速度，$\eta=[\phi,\theta,\psi]^{\mathrm T}$ 为滚转—俯仰—偏航角，$R(\eta)\in SO(3)$ 为机体到惯性系的旋转矩阵，$\mathbf e_3=[0,0,1]^{\mathrm T}$。忽略地球自转与曲率，平动与转动方程为
+\begin{equation}
+  \dot{\mathbf p}=\mathbf v,\qquad
+  m\dot{\mathbf v}=m g\mathbf e_3-\kappa(t)T R(\eta)\mathbf e_3+\mathbf d_a(t),\qquad
+  J\dot{\boldsymbol\omega}=-\boldsymbol\omega\times J\boldsymbol\omega+\boldsymbol\tau,
+  \label{eq:quad_full}
+\end{equation}
+其中 $m$ 为质量，$T\ge0$ 为指令推力大小，$\kappa(t)\in[\underline\kappa,1]$ 为推力效率系数，$J$ 为惯量矩阵，$\boldsymbol\tau$ 为力矩，$\mathbf d_a$ 为气动阻力、阵风等外部力。实际电机、螺旋桨和电池状态对推力的影响集中体现在 $\kappa$ 中；姿态跟踪误差则通过推力方向进入 $R(\eta)\mathbf e_3$。
+
+定义除重力补偿之外的净加速度指令 $\mathbf u=[u_x,u_y,u_z]^{\mathrm T}$。所需的推力加速度矢量、指令推力和期望姿态满足
+\begin{equation}
+  \mathbf a_T=\mathbf u-g\mathbf e_3,\qquad
+  T=m\norm{\mathbf a_T},\qquad
+  R_d\mathbf e_3=-\frac{\mathbf a_T}{\norm{\mathbf a_T}}.
+  \label{eq:thrust_map}
+\end{equation}
+这里 $\mathbf a_T$ 的量纲为 $\mathrm{m/s^2}$，$T$ 的量纲为 $\mathrm N$，$R_d$ 由 $\mathbf a_T$ 和给定偏航角唯一确定。悬停时 $\mathbf u=\mathbf 0$，$\mathbf a_T=-g\mathbf e_3$，$T=mg$，$R_d\mathbf e_3=\mathbf e_3$，与物理直觉一致。式 \eqref{eq:thrust_map} 也说明了后文 PX4 节点中加速度—推力/姿态映射的单位约定。
+
+将由式 \eqref{eq:thrust_map} 生成的指令代入实际动力学，并记姿态跟踪残差
+\begin{equation}
+  \Delta_R:=-\frac{\kappa(t)T}{m}\bigl(R-R_d\bigr)\mathbf e_3
+  =-\kappa(t)\norm{\mathbf a_T}\bigl(R-R_d\bigr)\mathbf e_3.
+  \label{eq:att_residual}
+\end{equation}
+由 $R_d\mathbf e_3=-\mathbf a_T/\norm{\mathbf a_T}$ 可得
+\begin{equation}
+  \dot{\mathbf v}
+  =\kappa(t)\mathbf u+(1-\kappa(t))g\mathbf e_3+\Delta_R+\frac{\mathbf d_a}{m}.
+  \label{eq:equivalent_vec}
+\end{equation}
+式 \eqref{eq:equivalent_vec} 将三类作用分开：$\kappa(t)\mathbf u$ 是乘性推力变化；$(1-\kappa)g\mathbf e_3$ 是推力效率下降后未补偿的重力项，属于加性偏差；$\Delta_R$ 是姿态内环方向误差造成的加性加速度残差。若姿态内环将 $R$ 跟踪到 $R_d$，则 $\Delta_R=0$；若 $R\neq R_d$，即使 $\kappa=1$，其影响也表现为与推力方向有关的附加扰动，而不是三个轴独立的正增益变化。风阻和阵风则进入 $\mathbf d_a/m$。
+
+为便于逐轴设计，记 $g_i(t)$ 为第 $i$ 轴的有效正增益。它的主要物理来源是 $\kappa(t)$；若加速度到推力的归一化存在不依赖姿态的常值通道缩放，也可将其并入 $g_i(t)$。定义
+\begin{equation}
+  d_i(t):=\bigl[(1-\kappa(t))g\mathbf e_3+\Delta_R+\mathbf d_a/m\bigr]_i ,
+  \label{eq:dist_definition}
+\end{equation}
+则式 \eqref{eq:equivalent_vec} 可写成
+\begin{equation}
+  \dot p_i=v_i,\qquad
+  \dot v_i=g_i(t)u_i+d_i(t),\qquad i=x,y,z.
+  \label{eq:reduced}
+\end{equation}
+其中 $g_i(t)>0$ 未知时变，$d_i(t)$ 包含重力补偿偏差、姿态残差和外部扰动。式 \eqref{eq:reduced} 不是把完整四旋翼动力学“直接等同于”标量系统，而是在明确 $\kappa$ 与 $\Delta_R$ 的物理含义后，得到的用于级联控制器设计的等效模型；其有效性依赖以下两个条件：推力指令与期望姿态有界，姿态内环的跟踪残差有界。第 6 节的 PX4 姿态/角速率内环正是这一条件的工程实现。
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  >={Latex[length=2mm]},
+  block/.style={draw=teal!70, rounded corners=2pt, fill=mist, minimum height=1.18cm,
+                text width=2.35cm, align=center, inner sep=3pt},
+  line/.style={->, draw=ink, thick},
+  dashedblock/.style={draw=rust!65, dashed, rounded corners=3pt, fill=sand,
+                text width=4.35cm, align=left, inner sep=4pt, font=\scriptsize},
+  node distance=0.65cm and 0.55cm
+]
+\node[block] (ref) {参考轨迹\\$\mathbf p_d,\dot{\mathbf p}_d,\ddot{\mathbf p}_d$};
+\node[block, right=of ref] (outer) {位置外环\\BLF-PPC\\$\xi_i=e_i/\rho_i$};
+\node[block, right=of outer] (inner) {速度内环\\自适应补偿\\$\hat b_i$ 在线估计};
+\node[block, right=1.25cm of inner] (map) {推力/姿态映射\\$\mathbf a_T=\mathbf u-g\mathbf e_3$};
+\draw[line] (ref) -- (outer);
+\draw[line] (outer) -- node[above,font=\scriptsize]{$\mathbf v_d$} (inner);
+\draw[line] (inner) -- node[above,font=\scriptsize]{$\mathbf u$} (map);
+\node[block, below=1.35cm of inner, text width=3.3cm] (plant) {四旋翼平动/\\转动动力学};
+\node[block, below=1.35cm of map] (px4) {PX4 姿态/\\角速率内环};
+\draw[line] (map) -- node[right,font=\scriptsize]{$\mathbf q_d,f$} (px4);
+\draw[line] (px4) -- node[above,font=\scriptsize]{执行} (plant);
+\coordinate (fbtap) at ($(plant.north)+(0,0.65)$);
+\draw[line] (plant.north) -- node[right,font=\scriptsize]{$\mathbf p,\mathbf v$} (inner.south);
+\draw[line] (fbtap) -| (outer.south);
+\node[font=\scriptsize, above] at ($(fbtap)!0.5!(fbtap -| outer.south)$) {位置/速度测量};
+\node[dashedblock, below=2.55cm of ref, anchor=north west] (alt) {\textbf{比较策略与理论扩展}\\（不接入主链路）\\鲁棒阻尼补偿；参数吸收；\\分数幂有限时间（速度内环）};
+\end{tikzpicture}
+\caption{四旋翼无人机预设性能轨迹跟踪控制架构。实线为主控制链路；虚线框中的鲁棒、参数吸收和有限时间策略用于第 3.3--3.4 节的比较与扩展，不参与第 6 节 SITL 主控制器。}
+\label{fig:architecture}
+\end{figure}
+
+\subsection{预设性能函数与障碍 Lyapunov 函数}
+
+对第 $i$ 个平动轴，令位置跟踪误差 $e_i=p_i-p_{d,i}$。给定平滑、严格正的性能函数
+\begin{equation}
+  \rho_i(t)=\rho_{i\infty}+(\rho_{i0}-\rho_{i\infty})e^{-\lambda_i t},
+  \qquad \rho_{i0}>\rho_{i\infty}>0,\quad \lambda_i>0,
+  \label{eq:ppf}
+\end{equation}
+要求
+\begin{equation}
+  \abs{e_i(t)}<\rho_i(t),\qquad \forall t\ge 0.
+  \label{eq:funnel}
+\end{equation}
+式 \eqref{eq:ppf}--\eqref{eq:funnel} 即预设性能约束：$\rho_{i0}$ 决定初始允许误差，$\rho_{i\infty}$ 决定稳态允许误差，$\lambda_i$ 决定包络收缩速度。定义归一化误差
+\begin{equation}
+  \xi_i=\frac{e_i}{\rho_i},\qquad \abs{\xi_i}<1,
+  \label{eq:xi}
+\end{equation}
+并取障碍 Lyapunov 函数
+\begin{equation}
+  V_{p,i}=-\frac12\ln\left(1-\xi_i^2\right).
+  \label{eq:Vp}
+\end{equation}
+$V_{p,i}$ 在 $\abs{\xi_i}<1$ 内正定，且当 $\abs{\xi_i}\to1^-$ 时 $V_{p,i}\to+\infty$。对时间求导，注意
+\begin{equation}
+  \dot\xi_i=\frac{1}{\rho_i}\left(\dot e_i-\xi_i\dot\rho_i\right)
+  =\frac{1}{\rho_i}\left(v_i-v_{r,i}\right),\qquad
+  v_{r,i}:=\dot p_{d,i}+\xi_i\dot\rho_i,
+  \label{eq:xidot}
+\end{equation}
+有
+\begin{equation}
+  \dot V_{p,i}=\frac{\xi_i}{\rho_i(1-\xi_i^2)}\left(v_i-v_{r,i}\right).
+  \label{eq:Vpdot}
+\end{equation}
+为了把 $\dot V_{p,i}$ 中的 $v_i$ 变成期望值，取虚拟速度
+\begin{equation}
+  v_{d,i}=v_{r,i}-k_p\frac{\xi_i}{1-\xi_i^2},\qquad k_p>0.
+  \label{eq:vd}
+\end{equation}
+于是式 \eqref{eq:Vpdot} 变为
+\begin{equation}
+  \dot V_{p,i}
+  =-\frac{k_p\xi_i^2}{\rho_i(1-\xi_i^2)^2}
+   +\frac{\xi_i e_{v,i}}{\rho_i(1-\xi_i^2)},
+  \qquad e_{v,i}:=v_i-v_{d,i}.
+  \label{eq:Vpdot2}
+\end{equation}
+式 \eqref{eq:Vpdot2} 的第一项是障碍负项，第二项是位置外环与速度内环的耦合项。后文用 Young 不等式把耦合项吸收到内环的负二次项中；这是整个稳定性证明的关键。
+
+\subsection{不确定性补偿策略与设计思路}
+
+针对速度内环中存在的未知控制增益与综合扰动，本文根据不确定项的结构分别讨论鲁棒阻尼补偿、自适应参数补偿及扰动上界估计等策略。当仅能确定扰动有界时，采用线性阻尼项可获得一致最终有界性；当未知不确定项具有常值参数化结构时，可通过参数吸收设计自适应补偿律；当控制增益时变且扰动上界未知时，采用扰动幅值在线估计与符号补偿，以降低对先验不确定性上界的依赖。在控制增益正下界和扰动上界已知的条件下，引入分数幂反馈项，可进一步获得速度跟踪误差的有限时间收敛性质。表 \ref{tab:strategies} 汇总了这些策略的适用条件和理论结论。
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.28}
+\begin{tabularx}{\textwidth}{@{}p{2.35cm} p{5.4cm} X@{}}
+\toprule
+\rowcolor{mist}
+控制策略 & 不确定性条件 & 主要理论结论 \\
+\midrule
+鲁棒阻尼补偿 & 扰动有界，采用线性阻尼和 Young 放缩；增益有正下界 & 速度内环一致最终有界；若扰动上界已知并改用符号补偿，可得内环渐近收敛 \\
+常值增益参数吸收 & 增益为未知常值；综合扰动满足 $F_i=g_i(A_i^{\mathrm T}\psi_i+b_i)$ & 参数吸收后内环渐近；与预设性能外环结合时位置误差渐近收敛 \\
+\textbf{自适应扰动补偿（本文主方法）} & 增益未知时变且正；综合扰动未知有界 & 理想符号下速度内环与位置外环均渐近收敛且预设包络不变；连续化实现为实用一致最终有界 \\
+分数幂有限时间扩展 & 增益有已知正下界；扰动上界已知；加入分数幂项 & 速度内环误差有限时间收敛；扰动上界未知时只能得到实用有限时间 \\
+\bottomrule
+\end{tabularx}
+\caption{不同不确定性补偿策略的适用条件与理论结论。}
+\label{tab:strategies}
+\end{table}
+
+上述策略对应不同的不确定性假设和稳定性结论，并非四个并列的创新点。本文重点研究未知时变控制增益和未知有界综合扰动条件下的自适应补偿方法，并将其与位置外环的预设性能约束相结合。鲁棒阻尼补偿用于说明仅利用扰动有界性时结论会退化为何种形式；常值增益参数吸收用于说明当扰动具有参数化结构时如何获得更精确的渐近结论；有限时间扩展则限定在速度内环和已知扰动上界的条件下讨论。把它们与主方法并列，目的是界定适用边界，而不是把所有控制器都写成对同一假设的“改进”。
+
+需要特别区分自适应补偿参数与物理参数辨识。主方法中的 $\hat b_i$ 是对综合扰动与增益下界之比的保守估计，用于产生符号补偿幅值，并不是推力效率 $\kappa(t)$ 的物理解释或在线辨识值。它能吸收姿态残差、重力补偿偏差、悬停推力映射偏差等未建模因素；若 $\hat b_i$ 增大或达到投影上限，只能说明等效补偿需求增加，不能直接解释为推力效率下降了多少。第 6 节将结合 SITL 数据进一步讨论这一点。
+
+\begin{keybox}{主方法及比较策略的定位}
+主控制链路是“障碍 Lyapunov 预设性能外环 + 未知时变增益下的自适应扰动补偿内环”。内环使用 $\sgn(e_{v,i})\hat b_i$ 和 $\dot{\hat b}_i=\gamma_i|e_{v,i}|$；$\hat b_i$ 只用于补偿综合不确定性，不要求也不保证收敛到真实物理参数。鲁棒阻尼补偿和参数吸收是不同假设下的对照方案；分数幂有限时间扩展只给出速度内环的结论，不自动推出整个位置—速度级联系统的有限时间收敛。
+\end{keybox}
+
+\subsection{控制目标与假设}
+
+本文的控制目标为：在式 \eqref{eq:reduced} 的等效级联模型下设计净加速度指令 $\mathbf u$，使得
+\begin{enumerate}[leftmargin=2.2em,itemsep=0.2em,topsep=0.25em]
+  \item 在理想符号、无饱和、无投影的理论控制器下，位置误差始终满足 $\abs{e_i(t)}<\rho_i(t)$，且 $e_i(t)\to0$；
+  \item 在包含连续化、死区、滤波、投影和限幅的工程实现下，闭环信号保持在预设包络内，并给出实用一致最终有界的解释；
+  \item 闭环控制指令、虚拟速度和自适应参数有界，便于 PX4 姿态/角速率内环执行；
+  \item 在附加假设成立时，分别给出常值增益参数吸收的速度内环/位置外环渐近结论，以及已知扰动上界下速度内环的有限时间结论。
+\end{enumerate}
+
+为后文稳定性分析，作如下假设：
+
+\begin{enumerate}[leftmargin=2.2em,itemsep=0.25em,topsep=0.25em]
+  \item[\textbf{(A1)}] 参考轨迹 $\mathbf p_d(t)$ 二阶连续可微，$\mathbf p_d,\dot{\mathbf p}_d,\ddot{\mathbf p}_d$ 有界；性能函数参数 $\rho_{i0},\rho_{i\infty},\lambda_i$ 已知。
+  \item[\textbf{(A2)}] 对每个轴，$g_i(t)$ 连续且未知，存在未知正常数 $\underline g_i,\bar g_i$ 使
+  $0<\underline g_i\le g_i(t)\le\bar g_i<\infty$。
+  \item[\textbf{(A3)}] 外部力 $\mathbf d_a$、推力指令和姿态角有界，姿态内环的跟踪残差 $\Delta_R$ 有界；在包含初始状态的闭环运行区域中，$\dot v_{d,i}$ 有界，从而有效扰动
+  $F_i:=d_i+(g_i-1)\dot v_{d,i}$ 满足 $\abs{F_i}\le C_i$，其中 $C_i$ 未知。该假设只用于证明，控制器不需要知道 $C_i$。
+  \item[\textbf{(A4)}] 初始误差严格位于性能包络内：$\abs{e_i(0)}<\rho_i(0)$，即 $\abs{\xi_i(0)}<1$。
+  \item[\textbf{(A5)}] 理论分析采用理想符号 $\sgn(\cdot)$，不考虑执行器饱和、自适应死区、低通滤波和参数投影；第 3.6 节和第 6 节讨论工程实现。理论定理的仿真验证与含限幅的工程化测试在第 5 节分开给出。
+\end{enumerate}
+
+假设 (A2) 中的 $\underline g_i$ 只出现在定理的增益条件中，不进入控制律；假设 (A3) 中的 $C_i$ 只用于证明，控制器也不需要知道。式 \eqref{eq:equivalent_vec} 中的重力补偿偏差 $(1-\kappa)g\mathbf e_3$ 是加性项，不能与乘性推力效率混为一谈；这一区分会影响第 3 节控制律的结构，也决定第 6 节对 SITL 推力指令缩放的解释。

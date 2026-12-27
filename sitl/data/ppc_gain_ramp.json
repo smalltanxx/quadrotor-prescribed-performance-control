@@ -1,0 +1,19 @@
+{
+  "run_id": "ppc_gain_ramp",
+  "controller": "ppc",
+  "success": true,
+  "abort_reason": "",
+  "ppf_violation": false,
+  "max_abs_xi": 0.643131314546884,
+  "u_saturation_ticks": 1092,
+  "rho0": 0.6,
+  "rho_inf": 0.3,
+  "gain_drop_time": 18.0,
+  "gain_drop_scale": 0.8,
+  "gain_drop_ramp": 3.0,
+  "step_x": 1.5,
+  "step_y": 1.0,
+  "run_duration": 30.0,
+  "mpc_thr_hover": 0.6,
+  "t_end_node_s": 52.390366685001936
+}

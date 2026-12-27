@@ -1,0 +1,217 @@
+\documentclass[UTF8,a4paper,11pt,fontset=none]{ctexart}
+
+% ---------------- fonts ----------------
+\usepackage{fontspec}
+\setmainfont{TeX Gyre Termes}
+\setsansfont{TeX Gyre Heros}
+\setmonofont{TeX Gyre Cursor}
+\setCJKmainfont{Noto Serif CJK SC}
+\setCJKsansfont{Noto Sans CJK SC}
+\setCJKmonofont{Noto Sans Mono CJK SC}
+\usepackage{amsmath,mathtools}
+\usepackage{amsthm}
+\usepackage{unicode-math}
+\setmathfont{STIXMath-Regular.otf}
+
+% ---------------- layout ----------------
+\usepackage[a4paper,left=2.35cm,right=2.35cm,top=2.45cm,bottom=2.35cm,headheight=23pt]{geometry}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{subcaption}
+\usepackage[font=small,labelfont=bf,labelsep=quad]{caption}
+\usepackage{xcolor}
+\usepackage{booktabs,tabularx,array,colortbl}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{ragged2e}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,shapes.geometric,fit,backgrounds,decorations.pathreplacing}
+\usepackage[most]{tcolorbox}
+\usepackage{svg}
+\usepackage{cite}
+\usepackage[hidelinks]{hyperref}
+
+% ---------------- colours ----------------
+\definecolor{ink}{HTML}{22303C}
+\definecolor{slate}{HTML}{5E6F7E}
+\definecolor{teal}{HTML}{2F6665}
+\definecolor{mist}{HTML}{F0F4F5}
+\definecolor{sand}{HTML}{F5F0E7}
+\definecolor{rust}{HTML}{9B5C48}
+\definecolor{linegray}{HTML}{C8D1D6}
+
+\color{ink}
+\linespread{1.22}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0.25em}
+\setlength{\emergencystretch}{2em}
+\RaggedRight
+\allowdisplaybreaks
+\captionsetup[figure]{justification=centering,skip=4pt}
+\captionsetup[table]{justification=centering,skip=4pt}
+
+% Keep large figures from becoming vertically centered float-only pages.
+\setcounter{topnumber}{3}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{6}
+\renewcommand{\topfraction}{0.90}
+\renewcommand{\bottomfraction}{0.80}
+\renewcommand{\textfraction}{0.06}
+\renewcommand{\floatpagefraction}{0.90}
+
+\titleformat{\section}
+  {\Large\bfseries\color{ink}}{\thesection}{0.75em}{}%
+  [\vspace{-0.18em}{\color{linegray}\titlerule[0.45pt]}]
+\titleformat{\subsection}
+  {\large\bfseries\color{ink}}{\thesubsection}{0.6em}{}
+\titleformat{\subsubsection}
+  {\normalsize\bfseries\color{ink}}{\thesubsubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{1.9ex plus 0.4ex minus 0.2ex}{1.1ex}
+\titlespacing*{\subsection}{0pt}{1.3ex plus 0.3ex minus 0.2ex}{0.6ex}
+\titlespacing*{\subsubsection}{0pt}{1.0ex plus 0.2ex minus 0.1ex}{0.4ex}
+
+\renewcommand{\thesection}{\chinese{section}、}
+\renewcommand{\thesubsection}{\arabic{section}.\arabic{subsection}}
+\renewcommand{\thesubsubsection}{\arabic{section}.\arabic{subsection}.\arabic{subsubsection}}
+\setcounter{tocdepth}{2}
+\renewcommand{\contentsname}{目\quad 录}
+\renewcommand{\refname}{参考文献}
+\renewcommand{\figurename}{图}
+\renewcommand{\tablename}{表}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{slate} 基于障碍 Lyapunov 与自适应补偿的预设性能控制}
+\fancyhead[R]{\small\color{slate} 《高级控制理论及应用》课程报告}
+\fancyfoot[C]{\small\color{slate}\thepage}
+\renewcommand{\headrulewidth}{0.35pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{linegray}\leaders\hrule height \headrulewidth\hfill}}
+\fancypagestyle{plain}{%
+  \fancyhf{}%
+  \fancyfoot[C]{\small\color{slate}\thepage}%
+  \renewcommand{\headrulewidth}{0pt}%
+}
+
+% ---------------- math ----------------
+\newcommand{\sgn}{\operatorname{sgn}}
+\newcommand{\sig}{\operatorname{sig}}
+\newcommand{\dd}{\mathrm{d}}
+\newcommand{\norm}[1]{\left\lVert #1\right\rVert}
+\newcommand{\abs}[1]{\left\lvert #1\right\rvert}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\bxi}{\boldsymbol{\xi}}
+\newcommand{\bzero}{\mathbf{0}}
+
+\newtheorem{theorem}{定理}
+\newtheorem{lemma}{引理}
+\newtheorem{proposition}{命题}
+\newtheorem{remark}{注}
+
+\newtcolorbox{keybox}[1]{%
+  enhanced,breakable,colback=mist,colframe=teal,
+  boxrule=0pt,leftrule=2.4pt,arc=1.0mm,
+  left=3mm,right=3mm,top=1.6mm,bottom=1.6mm,
+  title={#1},coltitle=ink,colbacktitle=mist,fonttitle=\bfseries,
+  before skip=1.0ex,after skip=1.0ex
+}
+\newtcolorbox{notebox}[1]{%
+  enhanced,breakable,colback=sand,colframe=rust,
+  boxrule=0pt,leftrule=2.4pt,arc=1.0mm,
+  left=3mm,right=3mm,top=1.6mm,bottom=1.6mm,
+  title={#1},coltitle=ink,colbacktitle=sand,fonttitle=\bfseries,
+  before skip=1.0ex,after skip=1.0ex
+}
+
+% ---------------- SVG figures ----------------
+\svgsetup{inkscapeexe=./tools/inkscape-wrapper.py,inkscapeversion=1,inkscapelatex=false}
+
+\hypersetup{
+  pdftitle={基于障碍 Lyapunov 函数与自适应补偿的四旋翼无人机预设性能轨迹跟踪控制},
+  pdfsubject={《高级控制理论及应用》课程考核报告},
+  pdfauthor={课程报告}
+}
+
+\begin{document}
+
+% ==================== 封面 ====================
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{tikzpicture}[remember picture,overlay]
+  \fill[teal] (current page.north west) rectangle ([xshift=0.32cm]current page.south west);
+  \fill[mist] ([xshift=0.32cm]current page.north west) rectangle ([xshift=0.42cm]current page.south west);
+\end{tikzpicture}
+
+\vspace*{1.0cm}
+{\sffamily\small\color{slate} 重庆大学 \quad · \quad 高级控制理论及应用\par}
+
+\vspace{2.5cm}
+{\huge\bfseries\color{ink} 基于障碍 Lyapunov 函数与自适应补偿的\\[0.32em] 四旋翼无人机预设性能轨迹跟踪控制\par}
+
+\vspace{0.75cm}
+{\large\color{teal} 《高级控制理论及应用》课程考核报告\par}
+
+\vspace{2.45cm}
+{\large
+\renewcommand{\arraystretch}{1.45}
+\begin{tabular}{@{}r@{\quad}l@{}}
+  姓\qquad 名： & \underline{\makebox[6.2cm]{}} \\[0.35em]
+  学\qquad 号： & \underline{\makebox[6.2cm]{}} \\[0.35em]
+  专业及班级： & \underline{\makebox[6.2cm]{}} \\
+\end{tabular}\par}
+
+\vfill
+\begin{center}
+  {\Large\bfseries 重庆大学}\\[0.45em]
+  {\large 二〇二六年十二月}
+\end{center}
+\vspace{0.6cm}
+\end{titlepage}
+
+% ==================== 摘要 ====================
+\pagenumbering{roman}
+\thispagestyle{plain}
+\phantomsection
+\addcontentsline{toc}{section}{摘要}
+\begin{center}
+  {\Large\bfseries 基于障碍 Lyapunov 函数与自适应补偿的\\[0.15em] 四旋翼无人机预设性能轨迹跟踪控制}\\[0.5em]
+  {\large\bfseries 摘\quad 要}
+\end{center}
+\vspace{0.4em}
+
+{\sffamily\small
+针对推力效率变化、姿态内环跟踪误差和外部扰动作用下的四旋翼无人机轨迹跟踪问题，研究一种基于障碍 Lyapunov 函数与自适应补偿的预设性能控制方法。首先，由四旋翼平动动力学推导包含推力效率系数与姿态跟踪残差的等效级联模型，将乘性推力变化与加性综合扰动分离；位置外环利用时变性能函数和障碍 Lyapunov 函数生成虚拟速度指令，速度内环采用扰动幅值自适应估计与符号补偿，处理未知时变正增益和未知有界扰动。随后，在理想符号、无执行器饱和的理论条件下，证明闭环信号有界、性能包络不被穿越且位置误差渐近收敛，并区分理想符号下的渐近结论与连续化、投影、死区和限幅后的工程残差；工程实现不能直接继承定理的渐近结论。进一步比较鲁棒阻尼补偿、常值增益参数吸收和分数幂有限时间扩展的适用条件，明确有限时间结论仅针对速度内环。最后，MATLAB 仿真区分理论条件验证与工程化实现，PX4/Gazebo/ROS 2 软件在环平台通过推力指令比例缩放模拟 20\% 等效推力效率下降：所提方法最大归一化误差为 0.643，未越出预设性能边界，PID 基线达到 1.931。在所测试的单次 SITL 工况下，该方法能够与 PX4 飞控栈集成，并在等效推力效率下降时保持预设误差约束。\par}
+
+\vspace{0.8em}
+\noindent{\sffamily\small 关键词：}四旋翼无人机；预设性能；障碍 Lyapunov 函数；自适应补偿；推力效率；PX4 软件在环
+
+\clearpage
+
+% ==================== 目录 ====================
+\thispagestyle{plain}
+\tableofcontents
+\clearpage
+
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+\input{sections/01_intro}
+\input{sections/02_model}
+\input{sections/03_design}
+\input{sections/04_stability}
+\input{sections/05_sim}
+\input{sections/06_sitl}
+\input{sections/07_conclusion}
+
+\clearpage
+\phantomsection
+\addcontentsline{toc}{section}{参考文献}
+\input{sections/references}
+
+\clearpage
+\appendix
+\renewcommand{\thesection}{\Alph{section}}
+\renewcommand{\thesubsection}{\Alph{section}.\arabic{subsection}}
+\input{sections/appendix}
+
+\end{document}

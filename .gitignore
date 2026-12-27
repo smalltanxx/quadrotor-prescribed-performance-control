@@ -1,0 +1,25 @@
+# LaTeX build artifacts
+*.aux
+*.log
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+main.pdf
+svg-inkscape/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Colcon / ROS 2
+build/
+install/
+log/
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/

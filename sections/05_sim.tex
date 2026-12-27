@@ -1,0 +1,209 @@
+\section{MATLAB 数值仿真}
+
+\subsection{仿真模型、参数与两类设置}
+
+数值仿真在 MATLAB R2025b 中完成，脚本位于 \texttt{report/simulation/}。为了考察位置外环的预设性能、速度内环的自适应补偿、连续化误差和工程执行约束，采用三维模型
+\begin{equation}
+  \dot{\mathbf p}=\mathbf v,\qquad
+  \dot{\mathbf v}=\mathbf a+\mathbf d(t),\qquad
+  \dot{\mathbf a}=\frac{g(t)(\mathbf u-g\mathbf e_3)+g\mathbf e_3-\mathbf a}{\tau},
+  \label{eq:sim_plant}
+\end{equation}
+其中 $\mathbf a$ 是经一阶惯性环节后的实际加速度，$\tau=0.06$\,s；$g(t)$ 在 $t<15$\,s 为 1，$t\ge15$\,s 阶跃到 0.8，代表等效推力效率变化；$\mathbf d(t)$ 为风扰
+\begin{equation}
+  \mathbf d(t)=
+  \begin{bmatrix}
+    0.25+0.20\sin(0.9t)\\
+    -0.15+0.15\cos(1.3t)\\
+    0.05+0.10\sin(0.5t)
+  \end{bmatrix}.
+  \label{eq:sim_wind}
+\end{equation}
+参考轨迹取光滑的 Lissajous 形式
+\begin{equation}
+  \mathbf p_d(t)=
+  \begin{bmatrix}
+    0.6(1-\cos 0.5t)\\
+    0.4(1-\cos t)\\
+    -5+0.2(1-\cos 0.5t)
+  \end{bmatrix},
+  \label{eq:sim_ref}
+\end{equation}
+初始位置取 $\mathbf p_0=[0.05,-0.03,-4.97]^{\mathrm T}$，初始速度为零。初始误差为 $[0.05,-0.03,0.03]^{\mathrm T}$，对应 $\xi(0)=[0.5,-0.3,0.3]^{\mathrm T}$，严格位于 $\rho_0=0.1$ 的包络内。控制器取 $k_p=2$、$k_v=12$、$\gamma=1$、$\rho_0=0.1$、$\rho_\infty=0.03$、$\lambda=0.5$。验证定理条件：
+\begin{equation}
+  k_vg_{\min}=9.6>\frac{1}{2k_p\rho_\infty}
+  =\frac{1}{2\times2\times0.03}=8.33.
+  \label{eq:sim_condition}
+\end{equation}
+
+为避免把“理想定理验证”和“含工程约束的实现”混在一起，本节运行两类模型，见表 \ref{tab:matlab_settings}。\textbf{理论条件验证}采用理想符号 $\sgn(\cdot)$，令一阶内环滞后 $\tau=0$，不加执行器限幅、自适应死区、滤波和投影，仿真 60\,s、步长 0.5\,ms；它对应于第 3.6 节讨论的定理设定。\textbf{工程化实现}保留一阶内环滞后 $\tau=0.06$\,s，使用 $\tanh(e_{v,i}/\varepsilon)$ 连续化，并加入 $\abs{u_i}\le8$\,m/s$^2$ 的限幅，仿真 30\,s、步长 1\,ms。MATLAB 工程化模型没有加入 SITL 中的自适应死区、投影、推力饱和和姿态内环；这些处理在第 6 节单独讨论。两类模型的差别仅在于符号连续化、内环滞后和限幅，其他参数相同。
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{@{}p{2.65cm} p{4.65cm} X@{}}
+\toprule
+\rowcolor{mist}
+项目 & 理论条件验证 & 工程化实现 \\
+\midrule
+外环参数 & $k_p=2$，$\rho_0=0.1$，$\rho_\infty=0.03$，$\lambda=0.5$ & 同左 \\
+内环参数 & $k_v=12$，$\gamma=1$ & 同左，$\tanh(e_{v,i}/0.05)$ \\
+自适应处理 & 无死区、滤波和投影 & 无死区、滤波和投影（仅连续化） \\
+内环滞后 & $\tau=0$ & $\tau=0.06$\,s \\
+加速度限幅 & 无 & $\abs{u_i}\le8$\,m/s$^2$ \\
+初始条件/参考 & $\mathbf p_0$、式 \eqref{eq:sim_ref} & 同左 \\
+扰动/效率 & 式 \eqref{eq:sim_wind}；$15$\,s 后 $g=0.8$ & 同左 \\
+时长/步长 & 60\,s / 0.5\,ms & 30\,s / 1\,ms \\
+\bottomrule
+\end{tabularx}
+\caption{MATLAB 三维主仿真的两类设置。前者用于检验定理所述理想条件，后者用于评估连续化、内环滞后和限幅的影响。}
+\label{tab:matlab_settings}
+\end{table}
+
+\subsection{三维仿真结果与理论/工程差异}
+
+表 \ref{tab:main_compare} 汇总了两类设置下的主要指标；图 \ref{fig:main_tracking}--\ref{fig:main_control} 给出工程化实现的轨迹、包络、控制量和自适应参数。理论条件验证中，$x$、$y$、$z$ 的最大绝对误差均为初始值 $[0.05,0.03,0.03]$\,m，最大归一化误差为 $[0.500,0.300,0.300]$，$5$--$30$\,s 的均方根误差为 $[1.66\times10^{-4},1.13\times10^{-4},1.40\times10^{-3}]$\,m，$60$\,s 末的最大误差为 $1.45\times10^{-5}$\,m。该结果说明，在理想符号、无饱和的条件下，误差在包络内衰减到 $10^{-5}$ 量级；它不把有限步长下符号切换造成的数值残差解释为严格到零。理论验证的初始控制量达到 $[16.84,8.71,8.26]$\,m/s$^2$，说明“无限幅”是定理验证中不能省略的设定，也解释了工程实现为何必须单独处理初始饱和。
+
+工程化实现的最大归一化误差为 $[0.502,0.301,0.301]$，最大绝对误差仍为初始值 $[0.05,0.03,0.03]$\,m；$5$--$30$\,s 的均方根误差为 $[2.56\times10^{-4},1.79\times10^{-4},1.40\times10^{-3}]$\,m，末态误差为 $[3.75\times10^{-4},-1.33\times10^{-4},1.10\times10^{-3}]$\,m。工程化模型的初始控制量在 $54$ 个采样点（约 $0.054$\,s）触及 $\pm8$\,m/s$^2$，之后退出限幅；这一短时饱和不在定理 \ref{thm:main} 的假设内。15\,s 的推力效率阶跃使 $z$ 轴归一化误差短时升至 $0.111$，仍小于 1；自适应补偿参数 $\hat b_z$ 由 0 增至 $1.91$。这里的 $\hat b_z$ 是等效补偿幅值，不是推力效率的物理辨识值；它会同时吸收风扰、姿态残差和重力补偿偏差。
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\textwidth}{@{}p{2.0cm} X c c c c@{}}
+\toprule
+\rowcolor{mist}
+设置 & 符号、内环与限幅 & $\max\abs{\xi_i}$ & $5$--$30$\,s RMSE/m & 末态 $\max\abs{e_i}$/m & $\max\abs{u_i}$/(m/s$^2$) \\
+\midrule
+理论验证 & $\sgn$，无滞后，无限幅 & 0.500 & $1.40\times10^{-3}$ & $1.45\times10^{-5}$（60\,s） & 16.84 \\
+工程化 & $\tanh(e_v/0.05)$，$\tau=0.06$\,s，$\pm8$ & 0.502 & $1.42\times10^{-3}$ & $1.10\times10^{-3}$（30\,s） & 8.00 \\
+\bottomrule
+\end{tabularx}
+\caption{理论条件验证与工程化实现的指标对比。RMSE 取 $5$--$30$\,s 内各轴均方根误差的最大值；末态误差取仿真结束时刻各轴绝对误差的最大值。理论验证无执行器限幅，故 $\max\abs{u_i}$ 大于 8。}
+\label{tab:main_compare}
+\end{table}
+
+图 \ref{fig:main_tracking} 给出三维轨迹和三个位置分量。实际轨迹与参考轨迹多数时刻几乎重合，这是跟踪精度的体现；为了让初始误差和重合曲线仍可辨认，图中采用不同线型和颜色，并在三个时间响应子图中加入 $0$--$2$\,s 的局部放大。图 \ref{fig:main_ppf} 给出完整的误差与包络、初始 $0$--$2$\,s 局部、$14$--$17$\,s 局部以及全时域归一化误差幅值。可以看出：初始 $|\xi_i|$ 为 $0.5,0.3,0.3$；15\,s 的推力效率阶跃后，$z$ 轴归一化误差最高约 $0.111$，没有穿过边界 1；$x$、$y$ 轴基本不受影响。归一化误差的全时域峰值仍出现在初始时刻，这说明图 \ref{fig:main_ppf}(d) 中的高值尖峰来自初始误差，而不是推力效率阶跃。
+
+\begin{figure}[htbp]
+\centering
+\includesvg[width=0.98\linewidth]{figures/main_tracking}
+\caption{工程化实现的三维主仿真：\textbf{(a)} 三维轨迹；\textbf{(b)--(d)} $x$、$y$ 与高度的时间响应，实线为实际值，虚线为参考值，内嵌小图为 $0$--$2$\,s 局部。初始位置偏差为 $[0.05,-0.03,0.03]$\,m，初始归一化误差为 $[0.5,-0.3,0.3]$。}
+\label{fig:main_tracking}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includesvg[width=0.98\linewidth]{figures/main_ppf}
+\caption{预设性能：\textbf{(a)} 三个轴的位置误差与包络 $\pm\rho(t)$；\textbf{(b)} 初始 $0$--$2$\,s 归一化误差；\textbf{(c)} 15\,s 推力效率阶跃附近；\textbf{(d)} 全时域归一化误差幅值与边界 1。15\,s 后 $z$ 轴归一化误差最高约 $0.111$，全时域最大 $|\xi_i|$ 为初始值 $[0.502,0.301,0.301]$。}
+\label{fig:main_ppf}
+\end{figure}
+
+图 \ref{fig:main_control} 给出净加速度、自适应补偿参数、误差相关指标和推力效率。图 \ref{fig:main_control}(c) 中的指标为
+\begin{equation}
+  V_{\mathrm{err}}=V_p+\frac12\norm{\mathbf e_v}^2,
+  \label{eq:sim_index}
+\end{equation}
+它不含定理 \ref{thm:main} 的完整 Lyapunov 函数中的自适应参数误差项，也不包含未知上界 $C_i$，因此只能作为可计算的误差相关指标，不能与证明中的 $V$ 混同。初始阶段控制量触及限幅，之后指数项和自适应项使指标下降；15\,s 后出现一次上升并继续下降。自适应参数 $\hat b_z$ 在 15\,s 后明显增长，对应推力效率下降后的补偿需求；其数值由 0 增至 $1.91$。
+
+\begin{figure}[htbp]
+\centering
+\includesvg[width=0.98\linewidth]{figures/main_control}
+\caption{工程化实现的控制与自适应：\textbf{(a)} 净加速度指令；\textbf{(b)} 自适应补偿参数 $\hat b_i$；\textbf{(c)} 误差相关指标 $V_p+\frac12\|\mathbf e_v\|^2$（非定理中的完整 Lyapunov 函数）；\textbf{(d)} 等效推力效率 $g(t)$。初始阶段约有 54 个采样点触及 $\pm8$\,m/s$^2$ 限幅；后段控制活动将在第 5.3 节专门诊断。}
+\label{fig:main_control}
+\end{figure}
+
+\subsection{边界层宽度、采样步长与自适应滤波的诊断}
+
+在最初的工程化设置 $\varepsilon=0.02$ 下，$u_x$ 在 $20$--$30$\,s 区间出现明显高频活动，主频约 5.6\,Hz，零穿越 112 次。该设置不是最终主图的参数，其波形在图 \ref{fig:main_chatter}(b) 中单独给出。该现象不是绘图平滑或采样步长造成的：把步长由 1\,ms 减半到 0.5\,ms 后，$u_x$ 的零穿越次数为 111 次，$20$--$30$\,s 的均方根值为 1.62，与 1.50 同量级。增大边界层宽度或对自适应律加入滤波会改变它；为了不通过“画图修漂亮”掩盖控制活动，本文先做参数敏感性检查，再确定工程化实现所用的参数。表 \ref{tab:chatter} 汇总了这一诊断，图 \ref{fig:main_chatter} 给出初始饱和时域和两种边界层宽度下的 $u_x$ 波形。
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\textwidth}{@{}p{4.25cm} c c c c c@{}}
+\toprule
+\rowcolor{mist}
+设置 & $\max\abs{\xi_i}$ & $5$--$30$\,s RMSE/m & $20$--$30$\,s RMS $u_x$ & $u_x$ 过零次数 & 限幅采样点 \\
+\midrule
+$\varepsilon=0.02$（初始设置） & 0.5019 & $1.40\times10^{-3}$ & 1.497 & 112 & 54 \\
+$\varepsilon=0.05$（本文选用） & 0.5019 & $1.42\times10^{-3}$ & 0.383 & 2 & 54 \\
+$\varepsilon=0.10$ & 0.5019 & $1.52\times10^{-3}$ & 0.383 & 2 & 54 \\
+$\varepsilon=0.02$，$\Delta t=0.5$\,ms & 0.5020 & $1.40\times10^{-3}$ & 1.623 & 111 & 108 \\
+$\varepsilon=0.02$，$\delta=0.005$，$\tau_a=0.05$\,s & 0.5019 & $1.46\times10^{-3}$ & 0.389 & 12 & 54 \\
+\bottomrule
+\end{tabularx}
+\caption{边界层宽度、采样步长和自适应滤波的影响。RMSE 取 $5$--$30$\,s 内各轴均方根误差的最大值；RMS $u_x$ 和过零次数统计 $20$--$30$\,s；限幅采样点统计整个仿真中任一轴触及 $\pm8$\,m/s$^2$ 的采样点数。自适应滤波行中的 $\delta$ 和 $\tau_a$ 分别为死区和低通时间常数。}
+\label{tab:chatter}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includesvg[width=0.98\linewidth]{figures/main_chatter}
+\caption{控制输入的高频活动诊断：\textbf{(a)} 工程化实现 $\varepsilon=0.05$ 的初始 $0$--$0.2$\,s 瞬态，蓝色、黄色和红色曲线分别为 $u_x,u_y,u_z$；\textbf{(b)} 初始设置 $\varepsilon=0.02$ 下 $u_x$ 的 $24$--$27$\,s 片段；\textbf{(c)} 选用 $\varepsilon=0.05$ 下同一片段。纵轴为净加速度，单位 m/s$^2$。}
+\label{fig:main_chatter}
+\end{figure}
+
+诊断表明，边界层连续化和自适应滤波都会影响高频活动：把 $\varepsilon$ 从 0.02 增至 0.05，$20$--$30$\,s 的 $u_x$ 均方根由 1.50 降至 0.38，零穿越由 112 次降至 2 次，而 RMSE 仅由 $1.40$\,mm 变为 $1.42$\,mm；滤波方案也能降低高频活动，但会引入额外的时间常数和死区，且对参数整定更敏感。因此 MATLAB 工程化模型选用 $\varepsilon=0.05$；第 6 节 SITL 由于姿态内环带宽更低、采样噪声更大，使用更大的 $\varepsilon=0.3$ 并叠加自适应死区和滤波。在所列工程化设置中，1\,ms 步长下的初始限幅采样点数均为 54，这说明它主要来自初始误差较大且 $\hat b_i(0)=0$，不是边界层宽度造成的。
+
+\subsection{不同不确定性补偿策略的标量对比}
+
+为了比较不同不确定性条件下的补偿机制，取标量速度环
+\begin{equation}
+  \dot x=g(t)u+w^{\mathrm T}\psi(x)+d(t),\qquad
+  \psi_i(x)=\exp\!\left(-\frac{(x-c_i)^2}{2\sigma_\psi^2}\right),
+  \label{eq:scalar_plant}
+\end{equation}
+其中 $c=[-1,0,1]^{\mathrm T}$、$\sigma_\psi=0.75$、$w=[0.65,-0.45,0.55]^{\mathrm T}$、$x(0)=1.25$、$k=2$。常值增益取 $g=1.6$，$d=0.16$；时变增益取 $g(t)=1.4+0.35\sin(0.6t)$、$d(t)=0.14\sin(0.9t)+0.07\cos(2t)$。比较三类控制律：
+\begin{itemize}[leftmargin=2.0em,itemsep=0.18em,topsep=0.2em]
+  \item 鲁棒阻尼补偿：$u=-kx-\sigma_1x\norm{\psi}^2-\sigma_2x$，$\sigma_1=0.5$、$\sigma_2=1.0$，仅用扰动有界性；
+  \item 参数吸收自适应：$u=-kx-\hat A^{\mathrm T}\psi-\hat b$，$\dot{\hat A}=x\psi$、$\dot{\hat b}=x$；
+  \item 自适应扰动补偿：$u=-kx-\tanh(x/\varepsilon_b)\hat a\norm{\psi}-\tanh(x/\varepsilon_b)\hat b$，$\dot{\hat a}=|x|\norm{\psi}$、$\dot{\hat b}=|x|$，取 $\varepsilon_b=0.02$、自适应死区 0.005。
+\end{itemize}
+自适应扰动补偿使用 $\tanh$ 而非理想符号，是为了与工程实现对照；理想符号下的理论结论由定理 \ref{thm:main} 给出。
+
+图 \ref{fig:scalar_adaptive} 给出常值 $g$ 和时变 $g(t)$ 两种情形下 $\abs{x(t)}$ 的对数曲线，并在下排给出接近零区域的线性放大。常值 $g$ 时，鲁棒阻尼补偿最终停在 $3.44\times10^{-2}$（UUB），参数吸收达到 $1.43\times10^{-15}$ 的数值零附近，自适应扰动补偿停在 $3.50\times10^{-3}$（由 $\tanh$ 边界层和死区造成）。时变 $g(t)$ 时，参数吸收留下 $5.16\times10^{-2}$ 的明显残差，而自适应扰动补偿保持在 $3.64\times10^{-3}$ 量级。这一对比验证了第 3.3 节的结构性差别：常值增益下参数吸收最精确，但增益时变时其证明条件不再成立；此时需要界自适应和符号（或类符号）补偿。图中参数吸收曲线在 $10^{-15}$ 附近出现的尖锐下探来自数值零附近的符号变化；对数纵轴下限设为 $10^{-16}$，低于该量的显示被截断，下排线性图用于避免把这种数值现象误读为物理收敛过程。
+
+\begin{figure}[htbp]
+\centering
+\includesvg[width=0.98\linewidth]{figures/scalar_adaptive}
+\caption{不同不确定性补偿策略的标量对比。\textbf{(a)} 常值 $g=1.6$ 的对数曲线；\textbf{(b)} 常值增益 $10$--$20$\,s 线性放大；\textbf{(c)} 时变 $g(t)$ 的对数曲线；\textbf{(d)} 时变增益 $12$--$22$\,s 线性放大。策略名与第 3.2--3.3 节一致；对数纵轴下限为 $10^{-16}$。}
+\label{fig:scalar_adaptive}
+\end{figure}
+
+\subsection{有限时间控制扩展的标量验证}
+
+取标量系统
+\begin{equation}
+  \dot x=u+d(t),\qquad
+  u=-k\abs{x}^r\sgn(x)-\sigma x,
+  \label{eq:ft_system}
+\end{equation}
+其中 $k=1$、$r=0.5$、$\sigma=1$、$x(0)=1.5$、$d(t)=0.35\sin(2t)$（$\bar d=0.35$）。该控制律不含已知的扰动上界符号项，因此对应第 3.4 节的“线性阻尼 + 分数幂”路线。取 $\eta=0.5$，由
+\begin{equation}
+  \dot V=-k\abs{x}^{1+r}-\sigma x^2+xd(t)
+  \le-k\abs{x}^{1+r}-(1-\eta)\sigma x^2+\frac{\bar d^2}{4\eta\sigma}
+  \label{eq:ft_derivation}
+\end{equation}
+并略去负的二次项，得到保守残差界
+\begin{equation}
+  R_{\mathrm{th}}
+  =\left(\frac{\bar d^2}{4\eta\sigma k}\right)^{1/(1+r)}
+  =0.1554.
+  \label{eq:ft_R}
+\end{equation}
+它不是状态初值到原点的吸引域，而是扰动存在时最终进入的残差集半径。图 \ref{fig:scalar_ft} 给出 $d(t)\ne0$ 与 $d(t)=0$ 两种情形。$d(t)\ne0$ 时，状态在约 1.5\,s 内进入 $[-0.1554,0.1554]$，之后保持在残差带内，$5$\,s 后 $\abs{x}$ 的最大值为 $6.19\times10^{-2}$；$d(t)=0$ 时，状态在约 1.5\,s 内到达数值零，理论时间估计为 $T\le\abs{x(0)}^{1-r}/(k(1-r))=1.5^{0.5}/0.5\approx2.45$\,s，仿真末值为 $6.25\times10^{-8}$，这是数值容差范围内的有限时间收敛，不是浮点意义上的绝对零。
+
+\begin{figure}[htbp]
+\centering
+\includesvg[width=0.98\linewidth]{figures/scalar_finite_time}
+\caption{有限时间控制扩展的标量验证：\textbf{(a)} $d(t)=0.35\sin(2t)$ 时进入并保持在残差带 $\pm0.1554$；\textbf{(b)} $d(t)=0$ 时在数值容差范围内有限时间收敛。该结论对应速度内环，不是完整位置—速度级联系统的有限时间收敛。}
+\label{fig:scalar_ft}
+\end{figure}
+
+\subsection{讨论}
+
+综合本节结果，可以得到以下结论。第一，在理想符号、无饱和的设定下，误差在预设包络内衰减；在含一阶内环滞后、$\tanh$ 连续化和限幅的工程化设定下，位置误差仍在包络内，但最大 $|\xi_i|$ 和残差不同于理想设定。这正是第 3.6 节强调的结论边界，不能用工程仿真“证明”理想定理。第二，内环的自适应补偿在常值增益下可以表现出与参数吸收不同的精度，在时变增益或未知上界下则体现出更宽的适用范围；但 $\hat b_i$ 只是等效补偿幅值，不能当作物理参数的准确估计。第三，有限时间控制扩展给出的是速度内环的有限时间性质，且在扰动上界未知时只能得到实用有限时间。第四，控制量的高频活动经边界层、采样步长和滤波器检查后可以判别来源；本文据此选择 $\varepsilon=0.05$，并在 SITL 中采用更强的连续化和滤波。
+
+本节的三维模型仍是简化的：姿态/角速率内环被等效为一阶惯性环节，没有包含真正的姿态动力学、电机动态、传感器噪声和风场随机化；执行器限幅使工程化模型不满足定理的无限幅条件。更接近真实飞控栈的闭环验证见第 6 节。

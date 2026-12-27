@@ -1,0 +1,19 @@
+{
+  "run_id": "pid_nominal",
+  "controller": "pid",
+  "success": true,
+  "abort_reason": "",
+  "ppf_violation": false,
+  "max_abs_xi": 0.0,
+  "u_saturation_ticks": 0,
+  "rho0": 0.6,
+  "rho_inf": 0.3,
+  "gain_drop_time": 999.0,
+  "gain_drop_scale": 0.8,
+  "gain_drop_ramp": 0.0,
+  "step_x": 1.5,
+  "step_y": 1.0,
+  "run_duration": 20.0,
+  "mpc_thr_hover": 0.6,
+  "t_end_node_s": 42.55032708200088
+}
